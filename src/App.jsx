@@ -23,6 +23,15 @@ import {
   LEADERBOARD_SEED,
 } from './data/syllabus'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import {
+  fetchCloudSnapshot,
+  syncAddTask,
+  syncChapterStatus,
+  syncCommitment,
+  syncDeleteTask,
+  syncFocusSession,
+  syncToggleTask,
+} from './lib/cloudSync'
 import FocusTimer from './components/FocusTimer'
 import SyllabusTracker from './components/SyllabusTracker'
 import CommitmentMode from './components/CommitmentMode'
@@ -88,6 +97,28 @@ export default function App() {
     return () => listener?.subscription?.unsubscribe()
   }, [])
 
+  // Live hydrate from Supabase when user logs in
+  useEffect(() => {
+    if (!user) return
+    let active = true
+    fetchCloudSnapshot(user).then((snap) => {
+      if (!active || !snap) return
+      if (snap.tasks && snap.tasks.length > 0) setTasks(snap.tasks)
+      if (snap.syllabusProgress && Object.keys(snap.syllabusProgress).length > 0) {
+        setSyllabusProgress(snap.syllabusProgress)
+      }
+      if (snap.sessions && snap.sessions.length > 0) setSessions(snap.sessions)
+      if (snap.commitment) {
+        setPledgeSigned(snap.commitment.pledgeSigned)
+        setCheckedRules(snap.commitment.checkedRules)
+        setReflection(snap.commitment.reflection)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [user])
+
   const [tasks, setTasks] = useState(saved?.tasks ?? DEFAULT_TASKS)
   const [syllabusProgress, setSyllabusProgress] = useState(
     saved?.syllabusProgress ?? {
@@ -148,38 +179,50 @@ export default function App() {
     Math.round((taskPct * 0.4) + (checkedRules.length / 5) * 40 + (pledgeSigned ? 20 : 0))
   )
 
-  const handleAddTask = (e) => {
+  const handleAddTask = async (e) => {
     e.preventDefault()
     if (!newTaskTitle.trim()) return
-    setTasks((prev) => [
-      {
-        id: `t-${Date.now()}`,
-        title: newTaskTitle.trim(),
-        subject: newTaskSubject,
-        durationMin: 45,
-        completed: false,
-      },
-      ...prev,
-    ])
+    const tempId = `t-${Date.now()}`
+    const newTask = {
+      id: tempId,
+      title: newTaskTitle.trim(),
+      subject: newTaskSubject,
+      durationMin: 45,
+      completed: false,
+    }
+    setTasks((prev) => [newTask, ...prev])
     setNewTaskTitle('')
+    const savedRow = await syncAddTask(user, newTask)
+    if (savedRow?.id) {
+      setTasks((prev) => prev.map((t) => (t.id === tempId ? { ...t, id: savedRow.id } : t)))
+    }
   }
 
   const toggleTask = (id) => {
-    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)))
+    setTasks((prev) => {
+      const target = prev.find((t) => t.id === id)
+      const nextCompleted = target ? !target.completed : false
+      syncToggleTask(user, id, nextCompleted)
+      return prev.map((t) => (t.id === id ? { ...t, completed: nextCompleted } : t))
+    })
   }
 
   const deleteTask = (id) => {
     setTasks((prev) => prev.filter((t) => t.id !== id))
+    syncDeleteTask(user, id)
   }
 
   const updateChapterStatus = (chapterId, status) => {
     setSyllabusProgress((prev) => ({ ...prev, [chapterId]: status }))
+    syncChapterStatus(user, chapterId, status)
   }
 
   const toggleRule = (ruleId) => {
-    setCheckedRules((prev) =>
-      prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId]
-    )
+    setCheckedRules((prev) => {
+      const next = prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId]
+      syncCommitment(user, { pledgeSigned, checkedRules: next, reflection })
+      return next
+    })
   }
 
   const switchTab = (id) => {
@@ -574,7 +617,10 @@ export default function App() {
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <FocusTimer
                 sessions={sessions}
-                onAddSession={(s) => setSessions((prev) => [...prev, s])}
+                onAddSession={(s) => {
+                  setSessions((prev) => [...prev, s])
+                  syncFocusSession(user, s)
+                }}
               />
             </div>
           )}
@@ -585,9 +631,15 @@ export default function App() {
                 checkedRules={checkedRules}
                 onToggleRule={toggleRule}
                 pledgeSigned={pledgeSigned}
-                onSignPledge={() => setPledgeSigned(true)}
+                onSignPledge={() => {
+                  setPledgeSigned(true)
+                  syncCommitment(user, { pledgeSigned: true, checkedRules, reflection })
+                }}
                 reflection={reflection}
-                onChangeReflection={setReflection}
+                onChangeReflection={(val) => {
+                  setReflection(val)
+                  syncCommitment(user, { pledgeSigned, checkedRules, reflection: val })
+                }}
               />
             </div>
           )}
