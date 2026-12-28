@@ -5,8 +5,8 @@
 @layer base {
   body {
     font-family: 'Hind Siliguri', 'Inter', system-ui, -apple-system, sans-serif;
-    background-color: #f1f5f9;
-    color: #0f172a;
+    background-color: #e8eef5;
+    color: #1e293b;
     transition: background-color 0.2s ease, color 0.2s ease;
   }
 
@@ -14,6 +14,24 @@
     background-color: #0b1120;
     color: #f1f5f9;
   }
+}
+
+/* Soften harsh pure-white surfaces in Light Mode so it's easy on the eyes */
+html:not(.dark) .bg-white {
+  background-color: #f4f7fb;
+}
+html:not(.dark) .bg-white\/95 {
+  background-color: rgba(244, 247, 251, 0.94);
+}
+html:not(.dark) .bg-slate-100 {
+  background-color: #e8eef5;
+}
+html:not(.dark) .bg-slate-50 {
+  background-color: #edf2f7;
+}
+html:not(.dark) .border-slate-200,
+html:not(.dark) .border-slate-200\/80 {
+  border-color: #d5dde8;
 }
 
 .font-bn {
