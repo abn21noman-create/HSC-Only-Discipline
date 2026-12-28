@@ -60,6 +60,33 @@ export default function LiveExamRoom() {
   const [subject, setSubject] = useState(HSC_SUBJECTS[0].name)
   const [durationMin, setDurationMin] = useState(5)
 
+  // Custom Question Bank folders (loaded from localStorage)
+  const customMcqs = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('hsc2028_custom_mcqs')
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  }, [phase])
+
+  const folderMap = useMemo(() => {
+    const map = {}
+    customMcqs.forEach((q) => {
+      if (!q?.subject) return
+      if (!map[q.subject]) map[q.subject] = []
+      map[q.subject].push(q)
+    })
+    return map
+  }, [customMcqs])
+
+  const [selectedFolder, setSelectedFolder] = useState('demo')
+  const availableInFolder =
+    selectedFolder === 'demo' ? SAMPLE_QUESTIONS : folderMap[selectedFolder] || SAMPLE_QUESTIONS
+  const [questionCount, setQuestionCount] = useState(5)
+  const [examQuestions, setExamQuestions] = useState(SAMPLE_QUESTIONS)
+
   // Room phase: 'idle' | 'lobby' | 'exam' | 'result'
   const [phase, setPhase] = useState('idle')
   const [activeRoom, setActiveRoom] = useState(null)
@@ -143,6 +170,9 @@ export default function LiveExamRoom() {
           setTimeLeft(payload.durationMin * 60)
         }
         if (payload?.subject) setSubject(payload.subject)
+        if (Array.isArray(payload?.questions) && payload.questions.length > 0) {
+          setExamQuestions(payload.questions)
+        }
         setAnswers({})
         setCurrentIdx(0)
         setTabWarnings(0)
@@ -200,13 +230,15 @@ export default function LiveExamRoom() {
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [phase])
 
+  const activeQuestions = examQuestions.length > 0 ? examQuestions : SAMPLE_QUESTIONS
+
   const score = useMemo(
     () =>
-      SAMPLE_QUESTIONS.reduce(
+      activeQuestions.reduce(
         (acc, item, idx) => (answers[idx] === item.answer ? acc + 1 : acc),
         0
       ),
-    [answers]
+    [answers, activeQuestions]
   )
 
   const handleCreateRoom = () => {
@@ -227,6 +259,14 @@ export default function LiveExamRoom() {
   }
 
   const handleStartExam = () => {
+    const pool =
+      selectedFolder === 'demo' ? SAMPLE_QUESTIONS : folderMap[selectedFolder] || SAMPLE_QUESTIONS
+    const count = Math.min(Math.max(1, Number(questionCount) || pool.length), pool.length)
+    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count)
+    const chosenSubject = selectedFolder === 'demo' ? subject : selectedFolder
+
+    setExamQuestions(shuffled)
+    setSubject(chosenSubject)
     setAnswers({})
     setCurrentIdx(0)
     setTabWarnings(0)
@@ -237,7 +277,7 @@ export default function LiveExamRoom() {
     channelRef.current?.send({
       type: 'broadcast',
       event: 'start_exam',
-      payload: { durationMin, subject },
+      payload: { durationMin, subject: chosenSubject, questions: shuffled },
     })
   }
 
@@ -247,7 +287,7 @@ export default function LiveExamRoom() {
       id: myIdRef.current,
       name: displayName,
       score,
-      total: SAMPLE_QUESTIONS.length,
+      total: activeQuestions.length,
       timeSec,
       tabWarnings,
     }
@@ -299,9 +339,9 @@ export default function LiveExamRoom() {
 
   const mins = String(Math.floor(timeLeft / 60)).padStart(2, '0')
   const secs = String(timeLeft % 60).padStart(2, '0')
-  const currentQ = SAMPLE_QUESTIONS[currentIdx]
+  const currentQ = activeQuestions[currentIdx] || activeQuestions[0]
   const answeredCount = Object.keys(answers).length
-  const accuracy = Math.round((score / SAMPLE_QUESTIONS.length) * 100)
+  const accuracy = Math.round((score / activeQuestions.length) * 100)
 
   return (
     <div className="space-y-6">
@@ -366,18 +406,41 @@ export default function LiveExamRoom() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">বিষয়</label>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">প্রশ্ন ফোল্ডার (Question Bank)</label>
                     <select
-                      value={subject}
-                      onChange={(e) => setSubject(e.target.value)}
+                      value={selectedFolder}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setSelectedFolder(val)
+                        const poolLen = val === 'demo' ? SAMPLE_QUESTIONS.length : (folderMap[val]?.length || 0)
+                        if (poolLen > 0) setQuestionCount(Math.min(10, poolLen))
+                      }}
                       className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
                     >
-                      {HSC_SUBJECTS.map((s) => (
-                        <option key={s.id} value={s.name}>
-                          {s.name}
+                      <option value="demo">ডেমো প্রশ্ন ({SAMPLE_QUESTIONS.length}টি MCQ)</option>
+                      {Object.keys(folderMap).map((folderName) => (
+                        <option key={folderName} value={folderName}>
+                          📁 {folderName} ({folderMap[folderName].length}টি MCQ)
                         </option>
                       ))}
                     </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                      কয়টি MCQ দিবে? (সর্বোচ্চ {availableInFolder.length}টি)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={availableInFolder.length}
+                      value={questionCount}
+                      onChange={(e) =>
+                        setQuestionCount(
+                          Math.min(availableInFolder.length, Math.max(1, Number(e.target.value) || 1))
+                        )
+                      }
+                      className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
+                    />
                   </div>
                   <div>
                     <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">সময় (মিনিট)</label>
@@ -501,7 +564,7 @@ export default function LiveExamRoom() {
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     বিষয়: <strong className="text-slate-700 dark:text-slate-200">{subject}</strong> • সময়:{' '}
                     <strong className="text-slate-700 dark:text-slate-200">{durationMin} মিনিট</strong> • প্রশ্ন:{' '}
-                    <strong className="text-slate-700 dark:text-slate-200">{SAMPLE_QUESTIONS.length}টি MCQ</strong>
+                    <strong className="text-slate-700 dark:text-slate-200">{activeQuestions.length}টি MCQ</strong>
                   </p>
                 </div>
                 <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
@@ -568,7 +631,7 @@ export default function LiveExamRoom() {
                   {mins}:{secs}
                 </span>
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  উত্তর দেওয়া হয়েছে: {answeredCount}/{SAMPLE_QUESTIONS.length}
+                  উত্তর দেওয়া হয়েছে: {answeredCount}/{activeQuestions.length}
                 </span>
               </div>
 
@@ -582,7 +645,7 @@ export default function LiveExamRoom() {
 
             {/* Question Palette */}
             <div className="flex flex-wrap gap-2">
-              {SAMPLE_QUESTIONS.map((_, idx) => {
+              {activeQuestions.map((_, idx) => {
                 const answered = answers[idx] !== undefined
                 const active = idx === currentIdx
                 return (
@@ -637,8 +700,8 @@ export default function LiveExamRoom() {
                     ← আগের প্রশ্ন
                   </button>
                   <button
-                    disabled={currentIdx === SAMPLE_QUESTIONS.length - 1}
-                    onClick={() => setCurrentIdx((i) => Math.min(SAMPLE_QUESTIONS.length - 1, i + 1))}
+                    disabled={currentIdx === activeQuestions.length - 1}
+                    onClick={() => setCurrentIdx((i) => Math.min(activeQuestions.length - 1, i + 1))}
                     className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40"
                   >
                     পরের প্রশ্ন →
@@ -663,7 +726,7 @@ export default function LiveExamRoom() {
               <div className="rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 p-5 text-center">
                 <p className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">তোমার স্কোর</p>
                 <p className="text-3xl font-extrabold text-emerald-700 dark:text-emerald-300 mt-1">
-                  {score}/{SAMPLE_QUESTIONS.length}
+                  {score}/{activeQuestions.length}
                 </p>
               </div>
               <div className="rounded-2xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/15 p-5 text-center">
@@ -724,7 +787,7 @@ export default function LiveExamRoom() {
             {/* Answer Review */}
             <div className="space-y-3">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">উত্তরপত্র পর্যালোচনা</h3>
-              {SAMPLE_QUESTIONS.map((item, idx) => {
+              {activeQuestions.map((item, idx) => {
                 const chosen = answers[idx]
                 const isCorrect = chosen === item.answer
                 return (
