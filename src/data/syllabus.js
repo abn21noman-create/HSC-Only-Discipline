@@ -185,6 +185,17 @@ export const DEFAULT_TASKS = [
   { id: 't4', title: 'ICT: সংখ্যা পদ্ধতি (Binary ↔ Hex) রূপান্তর', subject: 'তথ্য ও যোগাযোগ প্রযুক্তি', durationMin: 30, completed: false },
 ]
 
+export const FINAL_DAILY_ROUTINE = [
+  { title: 'সকাল ০৬:০০–০৭:০০: দাগানো মূল বই ২–৩ পৃষ্ঠা + ১০টি MCQ', subject: 'জীববিজ্ঞান ১ম পত্র', durationMin: 60 },
+  { title: 'সকাল ০৭:০০–০৭:৩০: গদ্য/পদ্য ১/৩ অংশ বা ব্যাকরণ + ১০টি MCQ', subject: 'বাংলা', durationMin: 30 },
+  { title: 'সন্ধ্যা ০৬:০০–০৭:১৫: বেসিক + সূত্র (৪৫ মি.) + ১টি CQ ও ৩–৪টি অ্যাডমিশন ম্যাথ', subject: 'পদার্থবিজ্ঞান ১ম পত্র', durationMin: 75 },
+  { title: 'রাত ০৭:৩০–০৮:৪৫: ৪–৫টি বোর্ড ম্যাথ + শর্টকাট ট্রিক ও ১০টি MCQ', subject: 'উচ্চতর গণিত ১ম পত্র', durationMin: 75 },
+  { title: 'রাত ০৯:১৫–১০:৩০: বিক্রিয়া/কনসেপ্ট + ১৫টি MCQ প্র্যাকটিস', subject: 'রসায়ন ১ম পত্র', durationMin: 75 },
+  { title: 'রাত ১০:৩০–১১:০০: Passage/Vocab + Grammar ও ১০টি প্র্যাকটিস', subject: 'ইংরেজি', durationMin: 30 },
+  { title: 'রাত ১১:১৫–১১:৪৫: ১টি ছোট টপিক (HTML/C/সংখ্যা পদ্ধতি) + ৫টি প্র্যাকটিস', subject: 'তথ্য ও যোগাযোগ প্রযুক্তি', durationMin: 30 },
+  { title: 'রাত ১১:৪৫–১২:০০: ডেইলি ক্লোজিং — ভুল নোট ও পরের দিনের টার্গেট', subject: 'রিভিশন ও পরিকল্পনা', durationMin: 15 },
+]
+
 export const LEADERBOARD_SEED = [
   { rank: 1, name: 'তানভীর আহমেদ', college: 'NDC, Dhaka', streak: 42, hours: 186, score: 980 },
   { rank: 2, name: 'সাদিয়া ইসলাম', college: 'Holy Cross', streak: 38, hours: 174, score: 945 },
