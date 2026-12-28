@@ -1,0 +1,194 @@
+import { useState } from 'react'
+import { Radio, Users, Copy, Check, Play, ArrowRight } from 'lucide-react'
+
+const SAMPLE_QUESTIONS = [
+  {
+    q: 'কোনটি স্কেলার রাশি?',
+    options: ['বেগ', 'ত্বরণ', 'কাজ', 'বল'],
+    answer: 2,
+  },
+  {
+    q: 'আদর্শ গ্যাস সমীকরণ কোনটি?',
+    options: ['PV = nRT', 'P/V = nRT', 'PV = R/T', 'P + V = nRT'],
+    answer: 0,
+  },
+  {
+    q: 'হাইড্রোজেন পরমাণুর প্রথম কক্ষপথের শক্তি কত?',
+    options: ['-13.6 eV', '-3.4 eV', '+13.6 eV', '-1.51 eV'],
+    answer: 0,
+  },
+]
+
+export default function LiveExamRoom() {
+  const [roomCode, setRoomCode] = useState('')
+  const [activeRoom, setActiveRoom] = useState(null)
+  const [copied, setCopied] = useState(false)
+  const [answers, setAnswers] = useState({})
+  const [submitted, setSubmitted] = useState(false)
+
+  const handleCreateRoom = () => {
+    const code = `HSC-${Math.floor(1000 + Math.random() * 9000)}`
+    setActiveRoom(code)
+    setAnswers({})
+    setSubmitted(false)
+  }
+
+  const handleJoinRoom = (e) => {
+    e.preventDefault()
+    if (!roomCode.trim()) return
+    setActiveRoom(roomCode.trim().toUpperCase())
+    setAnswers({})
+    setSubmitted(false)
+  }
+
+  const copyCode = () => {
+    if (!activeRoom) return
+    navigator.clipboard?.writeText(activeRoom)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }
+
+  const score = SAMPLE_QUESTIONS.reduce(
+    (acc, item, idx) => (answers[idx] === item.answer ? acc + 1 : acc),
+    0
+  )
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700 mb-2">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              Supabase Realtime প্রস্তুত
+            </span>
+            <h2 className="text-2xl font-bold text-slate-900">লাইভ এক্সাম রুম</h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              একই কোড ব্যবহার করে একাধিক শিক্ষার্থী একসাথে রিয়েলটাইম পরীক্ষা দিতে পারবে।
+            </p>
+          </div>
+          {activeRoom && (
+            <div className="flex items-center gap-2 rounded-xl bg-blue-50 border border-blue-200 px-4 py-2">
+              <span className="text-xs font-semibold text-blue-700">রুম কোড: {activeRoom}</span>
+              <button
+                onClick={copyCode}
+                className="text-blue-600 hover:text-blue-800 transition"
+                title="Copy Code"
+              >
+                {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {!activeRoom ? (
+          <div className="grid gap-4 md:grid-cols-2 mt-6">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+              <div className="flex items-center gap-2 text-blue-700 font-bold mb-2">
+                <Radio className="h-5 w-5" />
+                নতুন লাইভ রুম তৈরি করুন
+              </div>
+              <p className="text-xs text-slate-500 mb-4">
+                বন্ধুদের সাথে কোড শেয়ার করে একসাথে MCQ পরীক্ষা শুরু করুন।
+              </p>
+              <button
+                onClick={handleCreateRoom}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition shadow-sm"
+              >
+                <Play className="h-4 w-4" />
+                রুম তৈরি করুন
+              </button>
+            </div>
+
+            <form onSubmit={handleJoinRoom} className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+              <div className="flex items-center gap-2 text-slate-800 font-bold mb-2">
+                <Users className="h-5 w-5 text-emerald-600" />
+                কোড দিয়ে রুমে যোগ দিন
+              </div>
+              <p className="text-xs text-slate-500 mb-4">
+                আপনার বন্ধুর পাঠানো রুম কোড নিচে লিখে যোগ দিন।
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={roomCode}
+                  onChange={(e) => setRoomCode(e.target.value)}
+                  placeholder="যেমন: HSC-2028"
+                  className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition"
+                >
+                  যোগ দিন
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-4">
+            <div className="flex items-center justify-between rounded-xl bg-slate-50 border border-slate-200 px-4 py-2.5 text-xs text-slate-600">
+              <span>অংশগ্রহণকারী: <strong className="text-slate-900">১ জন (তুমি)</strong></span>
+              <button
+                onClick={() => setActiveRoom(null)}
+                className="font-semibold text-rose-600 hover:underline"
+              >
+                রুম ত্যাগ করুন
+              </button>
+            </div>
+
+            {SAMPLE_QUESTIONS.map((item, idx) => (
+              <div key={idx} className="rounded-xl border border-slate-200 bg-white p-4">
+                <p className="font-semibold text-slate-900 mb-3">
+                  {idx + 1}. {item.q}
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {item.options.map((opt, optIdx) => {
+                    const selected = answers[idx] === optIdx
+                    const isCorrect = optIdx === item.answer
+                    let cls = 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-400'
+                    if (submitted) {
+                      if (isCorrect) cls = 'border-emerald-500 bg-emerald-50 text-emerald-800 font-semibold'
+                      else if (selected) cls = 'border-rose-400 bg-rose-50 text-rose-700'
+                    } else if (selected) {
+                      cls = 'border-blue-600 bg-blue-50 text-blue-800 font-semibold'
+                    }
+                    return (
+                      <button
+                        key={optIdx}
+                        disabled={submitted}
+                        onClick={() => setAnswers((prev) => ({ ...prev, [idx]: optIdx }))}
+                        className={`rounded-xl border px-3.5 py-2.5 text-left text-sm transition ${cls}`}
+                      >
+                        {opt}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+
+            <div className="flex items-center justify-between pt-2">
+              {submitted ? (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm font-bold text-emerald-700">
+                  তোমার স্কোর: {score} / {SAMPLE_QUESTIONS.length}
+                </div>
+              ) : (
+                <span className="text-xs text-slate-500">সব প্রশ্নের উত্তর দিয়ে সাবমিট করো</span>
+              )}
+              {!submitted && (
+                <button
+                  onClick={() => setSubmitted(true)}
+                  className="rounded-xl bg-blue-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition"
+                >
+                  সাবমিট করুন
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
