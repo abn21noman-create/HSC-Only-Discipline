@@ -203,19 +203,19 @@ export default function App() {
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-blue-700 text-white flex items-center justify-center font-extrabold text-sm shadow-sm">
               H28
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-900 leading-tight">HSC ডিসিপ্লিন</h1>
-              <p className="text-[11px] text-slate-500">শুধুমাত্র বিজ্ঞান · ২০২৮</p>
+              <h1 className="text-base font-bold text-slate-900 dark:text-white leading-tight">HSC ডিসিপ্লিন</h1>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">শুধুমাত্র বিজ্ঞান · ২০২৮</p>
             </div>
           </div>
           <button
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+            className="lg:hidden rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="h-5 w-5" />
           </button>
@@ -231,12 +231,12 @@ export default function App() {
                 onClick={() => switchTab(item.id)}
                 className={`w-full flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm transition ${
                   active
-                    ? 'bg-blue-50 text-blue-700 font-semibold'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium'
+                    ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 font-medium'
                 }`}
               >
                 <span className="flex items-center gap-3">
-                  <Icon className={`h-4 w-4 ${active ? 'text-blue-600' : 'text-slate-400'}`} />
+                  <Icon className={`h-4 w-4 ${active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'}`} />
                   {lang === 'bn' ? item.label : item.en}
                 </span>
                 {item.live && <span className="h-2 w-2 rounded-full bg-emerald-500" />}
@@ -245,9 +245,9 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-100">
-          <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-[11px] text-slate-500">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-700 mb-0.5">
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 mb-0.5">
               <span className={`h-2 w-2 rounded-full ${isSupabaseConfigured ? 'bg-emerald-500' : 'bg-blue-500'}`} />
               {isSupabaseConfigured ? 'Supabase সংযুক্ত' : 'Local Mode চালু'}
             </div>
@@ -347,21 +347,21 @@ export default function App() {
 
               {/* 4 Stat Cards */}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                  <p className="text-xs text-slate-500 mb-1">স্টাডি স্ট্রিক</p>
-                  <p className="text-3xl font-extrabold text-slate-900">{streak} দিন</p>
-                  <p className="mt-2 text-xs font-semibold text-emerald-600">আজ শুরু করুন</p>
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">স্টাডি স্ট্রিক</p>
+                  <p className="text-3xl font-extrabold text-slate-900 dark:text-white">{streak} দিন</p>
+                  <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">আজ শুরু করুন</p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                  <p className="text-xs text-slate-500 mb-1">আজকের টাস্ক</p>
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">আজকের টাস্ক</p>
                   <div className="flex items-baseline gap-2">
-                    <p className="text-3xl font-extrabold text-slate-900">
+                    <p className="text-3xl font-extrabold text-slate-900 dark:text-white">
                       {completedTasks}/{tasks.length}
                     </p>
-                    <span className="text-xs font-bold text-blue-600">{taskPct}%</span>
+                    <span className="text-xs font-bold text-blue-600 dark:text-blue-400">{taskPct}%</span>
                   </div>
-                  <div className="mt-3 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div className="mt-3 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
                       className="h-full rounded-full bg-blue-600 transition-all duration-300"
                       style={{ width: `${taskPct}%` }}
@@ -369,32 +369,32 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                  <p className="text-xs text-slate-500 mb-1">বিজ্ঞান বিষয়</p>
-                  <p className="text-3xl font-extrabold text-slate-900">{HSC_SUBJECTS.length}</p>
-                  <p className="mt-2 text-xs text-slate-500">{totalChapters}টি অধ্যায় · পূর্ণ সিলেবাস</p>
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">বিজ্ঞান বিষয়</p>
+                  <p className="text-3xl font-extrabold text-slate-900 dark:text-white">{HSC_SUBJECTS.length}</p>
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{totalChapters}টি অধ্যায় · পূর্ণ সিলেবাস</p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                  <p className="text-xs text-slate-500 mb-1">লাইভ রুম</p>
-                  <p className="text-2xl font-extrabold text-emerald-600 flex items-center gap-2 mt-1">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">লাইভ রুম</p>
+                  <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-2 mt-1">
                     <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
                     প্রস্তুত
                   </p>
-                  <p className="mt-2 text-xs text-slate-500">রিয়েলটাইম মাল্টি-ইউজার</p>
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">রিয়েলটাইম মাল্টি-ইউজার</p>
                 </div>
               </div>
 
               {/* Lower 2-column grid */}
               <div className="grid gap-6 lg:grid-cols-3">
                 {/* Today's Study Plan */}
-                <div className="lg:col-span-2 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                <div className="lg:col-span-2 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <div>
-                      <h3 className="text-xl font-bold text-slate-900">আজকের পড়ার পরিকল্পনা</h3>
-                      <p className="text-xs text-slate-500">প্রতিদিনের লক্ষ্য শেষ করে টিক চিহ্ন দিন</p>
+                      <h3 className="text-xl font-bold text-slate-900 dark:text-white">আজকের পড়ার পরিকল্পনা</h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">প্রতিদিনের লক্ষ্য শেষ করে টিক চিহ্ন দিন</p>
                     </div>
-                    <span className="rounded-full bg-blue-50 border border-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+                    <span className="rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-3 py-1 text-xs font-semibold text-blue-700 dark:text-blue-300">
                       {completedTasks}/{tasks.length} সম্পন্ন হয়েছে
                     </span>
                   </div>
@@ -405,7 +405,7 @@ export default function App() {
                       value={newTaskTitle}
                       onChange={(e) => setNewTaskTitle(e.target.value)}
                       placeholder="নতুন টাস্ক যোগ করুন (যেমন: ভেক্টর সৃজনশীল)"
-                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -421,8 +421,8 @@ export default function App() {
                         key={t.id}
                         className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition ${
                           t.completed
-                            ? 'border-blue-200 bg-blue-50/50'
-                            : 'border-slate-200/80 bg-white hover:border-blue-300'
+                            ? 'border-blue-200 dark:border-blue-500/30 bg-blue-50/50 dark:bg-blue-500/10'
+                            : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950/60 hover:border-blue-300 dark:hover:border-blue-500/50'
                         }`}
                       >
                         <button
@@ -430,19 +430,19 @@ export default function App() {
                           className="flex items-center gap-3 text-left min-w-0 flex-1"
                         >
                           {t.completed ? (
-                            <CheckCircle2 className="h-5 w-5 text-blue-600 shrink-0" />
+                            <CheckCircle2 className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0" />
                           ) : (
-                            <Circle className="h-5 w-5 text-slate-300 shrink-0" />
+                            <Circle className="h-5 w-5 text-slate-300 dark:text-slate-600 shrink-0" />
                           )}
                           <div className="min-w-0">
                             <p
                               className={`text-sm font-medium truncate ${
-                                t.completed ? 'line-through text-slate-400' : 'text-slate-800'
+                                t.completed ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'
                               }`}
                             >
                               {t.title}
                             </p>
-                            <p className="text-[11px] text-slate-400">{t.subject}</p>
+                            <p className="text-[11px] text-slate-400 dark:text-slate-500">{t.subject}</p>
                           </div>
                         </button>
                         <button
@@ -458,14 +458,14 @@ export default function App() {
                 </div>
 
                 {/* Live Exam Room Card */}
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm flex flex-col justify-between">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm flex flex-col justify-between">
                   <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700 mb-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 mb-3">
                       <span className="h-2 w-2 rounded-full bg-emerald-500" />
                       Supabase Realtime সংযুক্ত
                     </span>
-                    <h3 className="text-xl font-bold text-slate-900 mb-2">লাইভ এক্সাম রুম</h3>
-                    <p className="text-sm text-slate-500 leading-relaxed">
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">লাইভ এক্সাম রুম</h3>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
                       একই কোড ব্যবহার করে একাধিক শিক্ষার্থী একসাথে রিয়েলটাইম পরীক্ষা দিতে পারবে।
                     </p>
                   </div>
@@ -482,13 +482,13 @@ export default function App() {
           )}
 
           {activeTab === 'tasks' && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm space-y-5">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">আজকের রুটিন ও টার্গেট</h2>
-                  <p className="text-sm text-slate-500">সাবজেক্ট অনুযায়ী প্রতিদিনের পড়া ট্র্যাক করুন।</p>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">আজকের রুটিন ও টার্গেট</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">সাবজেক্ট অনুযায়ী প্রতিদিনের পড়া ট্র্যাক করুন।</p>
                 </div>
-                <span className="rounded-full bg-blue-50 border border-blue-100 px-3 py-1 text-xs font-bold text-blue-700">
+                <span className="rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-3 py-1 text-xs font-bold text-blue-700 dark:text-blue-300">
                   {completedTasks}/{tasks.length} ({taskPct}%)
                 </span>
               </div>
@@ -499,12 +499,12 @@ export default function App() {
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
                   placeholder="নতুন টাস্ক লেখো (যেমন: ভেক্টর ২৫টি MCQ সলভ)..."
-                  className="sm:col-span-6 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                  className="sm:col-span-6 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
                 />
                 <select
                   value={newTaskSubject}
                   onChange={(e) => setNewTaskSubject(e.target.value)}
-                  className="sm:col-span-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                  className="sm:col-span-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
                 >
                   {HSC_SUBJECTS.map((s) => (
                     <option key={s.id} value={s.name}>
@@ -527,8 +527,8 @@ export default function App() {
                     key={t.id}
                     className={`flex items-center justify-between gap-3 rounded-xl border p-4 transition ${
                       t.completed
-                        ? 'border-blue-200 bg-blue-50/50'
-                        : 'border-slate-200 bg-white'
+                        ? 'border-blue-200 dark:border-blue-500/30 bg-blue-50/50 dark:bg-blue-500/10'
+                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60'
                     }`}
                   >
                     <button
@@ -536,15 +536,15 @@ export default function App() {
                       className="flex items-center gap-3 text-left flex-1 min-w-0"
                     >
                       {t.completed ? (
-                        <CheckCircle2 className="h-5 w-5 text-blue-600 shrink-0" />
+                        <CheckCircle2 className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0" />
                       ) : (
-                        <Circle className="h-5 w-5 text-slate-300 shrink-0" />
+                        <Circle className="h-5 w-5 text-slate-300 dark:text-slate-600 shrink-0" />
                       )}
                       <div className="min-w-0">
-                        <p className={`text-sm font-semibold truncate ${t.completed ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                        <p className={`text-sm font-semibold truncate ${t.completed ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-slate-100'}`}>
                           {t.title}
                         </p>
-                        <p className="text-xs text-slate-500">{t.subject}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{t.subject}</p>
                       </div>
                     </button>
                     <button
@@ -562,7 +562,7 @@ export default function App() {
           {activeTab === 'live' && <LiveExamRoom />}
 
           {activeTab === 'syllabus' && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <SyllabusTracker
                 progressMap={syllabusProgress}
                 onUpdateStatus={updateChapterStatus}
@@ -571,7 +571,7 @@ export default function App() {
           )}
 
           {activeTab === 'focus' && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <FocusTimer
                 sessions={sessions}
                 onAddSession={(s) => setSessions((prev) => [...prev, s])}
@@ -580,7 +580,7 @@ export default function App() {
           )}
 
           {activeTab === 'commitment' && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <CommitmentMode
                 checkedRules={checkedRules}
                 onToggleRule={toggleRule}
@@ -593,17 +593,17 @@ export default function App() {
           )}
 
           {activeTab === 'leaderboard' && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-              <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2 mb-1">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-1">
                 <Trophy className="h-5 w-5 text-amber-500" />
                 HSC 2028 ডিসিপ্লিন লিডারবোর্ড
               </h2>
-              <p className="text-sm text-slate-500 mb-5">
-                তোমার বর্তমান স্কোর: <strong className="text-blue-600">{disciplineScore}%</strong>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">
+                তোমার বর্তমান স্কোর: <strong className="text-blue-600 dark:text-blue-400">{disciplineScore}%</strong>
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <thead className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
                     <tr>
                       <th className="py-3 px-3">Rank</th>
                       <th className="py-3 px-3">শিক্ষার্থী</th>
@@ -613,24 +613,24 @@ export default function App() {
                       <th className="py-3 px-3 text-right">স্কোর</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {LEADERBOARD_SEED.map((row) => (
-                      <tr key={row.rank} className="hover:bg-slate-50 transition">
-                        <td className="py-3 px-3 font-bold text-blue-700">#{row.rank}</td>
-                        <td className="py-3 px-3 font-semibold text-slate-900">{row.name}</td>
-                        <td className="py-3 px-3 text-slate-500">{row.college}</td>
-                        <td className="py-3 px-3 text-right text-emerald-600 font-semibold">{row.streak}d</td>
-                        <td className="py-3 px-3 text-right text-slate-600">{row.hours}h</td>
-                        <td className="py-3 px-3 text-right font-extrabold text-blue-700">{row.score}</td>
+                      <tr key={row.rank} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                        <td className="py-3 px-3 font-bold text-blue-700 dark:text-blue-400">#{row.rank}</td>
+                        <td className="py-3 px-3 font-semibold text-slate-900 dark:text-slate-100">{row.name}</td>
+                        <td className="py-3 px-3 text-slate-500 dark:text-slate-400">{row.college}</td>
+                        <td className="py-3 px-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{row.streak}d</td>
+                        <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300">{row.hours}h</td>
+                        <td className="py-3 px-3 text-right font-extrabold text-blue-700 dark:text-blue-400">{row.score}</td>
                       </tr>
                     ))}
-                    <tr className="bg-blue-50/70">
-                      <td className="py-3 px-3 font-bold text-blue-700">You</td>
-                      <td className="py-3 px-3 font-bold text-slate-900">তুমি (HSC 2028)</td>
-                      <td className="py-3 px-3 text-slate-600">Science Group</td>
-                      <td className="py-3 px-3 text-right text-emerald-600 font-semibold">{streak}d</td>
-                      <td className="py-3 px-3 text-right text-slate-600">{(totalFocusMinutes / 60).toFixed(1)}h</td>
-                      <td className="py-3 px-3 text-right font-extrabold text-blue-700">{disciplineScore * 10}</td>
+                    <tr className="bg-blue-50/70 dark:bg-blue-500/15">
+                      <td className="py-3 px-3 font-bold text-blue-700 dark:text-blue-300">You</td>
+                      <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">তুমি (HSC 2028)</td>
+                      <td className="py-3 px-3 text-slate-600 dark:text-slate-300">Science Group</td>
+                      <td className="py-3 px-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{streak}d</td>
+                      <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300">{(totalFocusMinutes / 60).toFixed(1)}h</td>
+                      <td className="py-3 px-3 text-right font-extrabold text-blue-700 dark:text-blue-300">{disciplineScore * 10}</td>
                     </tr>
                   </tbody>
                 </table>
