@@ -17,6 +17,8 @@ import {
   Moon,
   Clock,
   FileQuestion,
+  Target,
+  AlertTriangle,
 } from 'lucide-react'
 import { FINAL_DAILY_ROUTINE, HSC_SUBJECTS } from './data/syllabus'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
@@ -33,6 +35,13 @@ import {
   syncToggleTask,
 } from './lib/cloudSync'
 import FocusTimer from './components/FocusTimer'
+import {
+  PHASE1_END_KEY,
+  dailyQuota,
+  daysBetween,
+  getTodayTargets,
+  loadPlanSettings,
+} from './lib/studyPlan'
 import SyllabusTracker from './components/SyllabusTracker'
 import CommitmentMode from './components/CommitmentMode'
 import DailyRoutine from './components/DailyRoutine'
@@ -379,6 +388,15 @@ export default function App() {
 
   const last7Days = getLast7DaysFocus(sessions)
   const last7Total = last7Days.reduce((acc, d) => acc + d.minutes, 0)
+
+  // Today's chapter targets from the HSC 2028 study plan (behind subjects first).
+  const todayKeyNow = getTodayKey()
+  const daysToPhase1End = Math.max(0, daysBetween(todayKeyNow, PHASE1_END_KEY))
+  const planTargets = getTodayTargets(HSC_SUBJECTS, loadPlanSettings(), syllabusProgress, todayKeyNow)
+  const todayTargets = [
+    ...planTargets.filter((x) => x.target.status === 'behind'),
+    ...planTargets.filter((x) => x.target.status === 'on-track' || x.target.status === 'ahead'),
+  ].slice(0, 4)
   const last7Max = Math.max(0, ...last7Days.map((d) => d.minutes))
 
   const tabFallback = (
@@ -586,6 +604,64 @@ export default function App() {
                     {isSupabaseConfigured ? 'রিয়েলটাইম মাল্টি-ইউজার' : 'লোকাল প্র্যাকটিস মোড'}
                   </p>
                 </div>
+              </div>
+
+              {/* Today's study-plan targets */}
+              <div className="rounded-2xl border border-blue-200/80 dark:border-blue-900/60 bg-blue-50/60 dark:bg-blue-950/40 p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <div>
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Target className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                      আজকের টার্গেট প্ল্যান
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      অধ্যায় অনুযায়ী আজকের লক্ষ্য — পিছিয়ে থাকলে আগে সেগুলো ধরো
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white">
+                    প্রথম পড়া শেষ হতে {daysToPhase1End} দিন
+                  </span>
+                </div>
+                {todayTargets.length === 0 ? (
+                  <p className="py-4 text-center text-sm text-slate-500 dark:text-slate-400">
+                    সব সিলেবাস শেষ! এখন রিভিশন + বোর্ড প্রশ্নে মনোযোগ দাও।
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {todayTargets.map(({ subject, target }) => (
+                      <div
+                        key={subject.id}
+                        className="flex items-center justify-between gap-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-4 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 break-words">
+                            {subject.name} — অধ্যায় {target.current.chapter.no}: {target.current.chapter.title}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            আজকের কোটা: ~{dailyQuota(target.current.chapter)}টি লেকচার/টপিক
+                          </p>
+                        </div>
+                        {target.status === 'behind' ? (
+                          <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/40 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            {target.daysBehind} দিন পিছিয়ে
+                          </span>
+                        ) : (
+                          <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {target.status === 'ahead' ? 'এগিয়ে আছো' : 'ঠিকঠাক'}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <button
+                  onClick={() => setActiveTab('syllabus')}
+                  className="mt-4 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition shadow-sm"
+                >
+                  সিলেবাস ও পুরো টার্গেট প্ল্যান দেখুন
+                </button>
               </div>
 
               {/* Last 7 days focus chart */}
