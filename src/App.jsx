@@ -17,6 +17,7 @@ import {
   Sun,
   Moon,
   Clock,
+  FileQuestion,
 } from 'lucide-react'
 import {
   DEFAULT_TASKS,
@@ -40,6 +41,7 @@ import CommitmentMode from './components/CommitmentMode'
 import LiveExamRoom from './components/LiveExamRoom'
 import AuthModal from './components/AuthModal'
 import DailyRoutine from './components/DailyRoutine'
+import QuestionBank from './components/QuestionBank'
 
 const STORAGE_KEY = 'hsc2028_only_discipline_v1'
 const getTodayKey = () => new Date().toISOString().slice(0, 10)
@@ -50,6 +52,7 @@ const NAV_ITEMS = [
   { id: 'tasks', label: 'আজকের পড়া', en: "Today's Study", icon: Calendar },
   { id: 'syllabus', label: 'বিষয় ও অধ্যায়', en: 'Subjects & Chapters', icon: BookOpen },
   { id: 'live', label: 'লাইভ এক্সাম রুম', en: 'Live Exam Room', icon: Radio, live: true },
+  { id: 'questions', label: 'প্রশ্নব্যাংক', en: 'Question Bank', icon: FileQuestion },
   { id: 'focus', label: 'ফোকাস টাইমার', en: 'Focus Timer', icon: Timer },
   { id: 'commitment', label: 'কমিটমেন্ট মোড', en: 'Commitment Mode', icon: ShieldCheck },
   { id: 'leaderboard', label: 'লিডারবোর্ড', en: 'Leaderboard', icon: Trophy },
@@ -686,6 +689,8 @@ export default function App() {
           )}
 
           {activeTab === 'live' && <LiveExamRoom />}
+
+          {activeTab === 'questions' && <QuestionBank />}
 
           {activeTab === 'syllabus' && (
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
