@@ -79,6 +79,25 @@ export default function LiveExamRoom() {
   const [tabWarnings, setTabWarnings] = useState(0)
   const [startedAt, setStartedAt] = useState(null)
 
+  // Persisted past exam leaderboards
+  const [examHistory, setExamHistory] = useState(() => {
+    try {
+      const raw = localStorage.getItem('hsc2028_live_exam_history')
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hsc2028_live_exam_history', JSON.stringify(examHistory))
+    } catch {
+      // ignore storage errors
+    }
+  }, [examHistory])
+
   const displayName = studentName.trim() || 'HSC শিক্ষার্থী'
 
   useEffect(() => {
