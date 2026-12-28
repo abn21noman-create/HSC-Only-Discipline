@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { X, Mail, Lock, User, LogOut, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
+import { X, Mail, Lock, User, Building2, LogOut, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
 export default function AuthModal({ isOpen, onClose, user }) {
@@ -7,11 +7,15 @@ export default function AuthModal({ isOpen, onClose, user }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
+  const [institution, setInstitution] = useState('')
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
 
   if (!isOpen) return null
+
+  const userInitial =
+    ((user?.user_metadata?.full_name || user?.email || 'S').trim()[0] || 'S').toUpperCase()
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -30,7 +34,10 @@ export default function AuthModal({ isOpen, onClose, user }) {
           email,
           password,
           options: {
-            data: { full_name: fullName.trim() || 'HSC 2028 Student' },
+            data: {
+              full_name: fullName.trim() || 'HSC 2028 Student',
+              institution: institution.trim() || undefined,
+            },
           },
         })
         if (signUpErr) throw signUpErr
@@ -81,7 +88,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 p-4">
               <div className="h-12 w-12 rounded-full bg-blue-600 text-white font-bold text-lg flex items-center justify-center">
-                {(user.user_metadata?.full_name || user.email || 'S')[0].toUpperCase()}
+                {userInitial}
               </div>
               <div className="min-w-0">
                 <p className="font-bold text-slate-900 dark:text-white truncate">
@@ -166,6 +173,22 @@ export default function AuthModal({ isOpen, onClose, user }) {
                       placeholder="তোমার নাম"
                       required
                       className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {mode === 'signup' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">কলেজ / প্রতিষ্ঠান (ঐচ্ছিক)</label>
+                  <div className="relative">
+                    <Building2 className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                    <input
+                      type="text"
+                      value={institution}
+                      onChange={(e) => setInstitution(e.target.value)}
+                      placeholder="যেমন: Khulna Public College"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                 </div>

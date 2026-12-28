@@ -1,0 +1,19 @@
+{
+  "name": "HSC ডিসিপ্লিন — Science Only (2028)",
+  "short_name": "HSC ডিসিপ্লিন",
+  "description": "HSC 2028 বিজ্ঞান বিভাগের স্টাডি ডিসিপ্লিন অ্যাপ — রুটিন, টাস্ক, সিলেবাস ট্র্যাকার, ফোকাস টাইমার ও লাইভ এক্সাম রুম।",
+  "lang": "bn",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f296b",
+  "theme_color": "#1346b8",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

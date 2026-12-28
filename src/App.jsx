@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   LayoutGrid,
   Calendar,
@@ -11,7 +11,6 @@ import {
   Trash2,
   CheckCircle2,
   Circle,
-  Globe,
   Menu,
   X,
   Sun,
@@ -26,6 +25,7 @@ import {
   LEADERBOARD_SEED,
 } from './data/syllabus'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { getTodayKey, computeStreak, getLast7DaysFocus } from './lib/dateUtils'
 import {
   fetchCloudSnapshot,
   syncAddTask,
@@ -33,18 +33,21 @@ import {
   syncCommitment,
   syncDeleteTask,
   syncFocusSession,
+  fetchLeaderboard,
+  syncProfile,
   syncToggleTask,
 } from './lib/cloudSync'
 import FocusTimer from './components/FocusTimer'
 import SyllabusTracker from './components/SyllabusTracker'
 import CommitmentMode from './components/CommitmentMode'
-import LiveExamRoom from './components/LiveExamRoom'
-import AuthModal from './components/AuthModal'
 import DailyRoutine from './components/DailyRoutine'
-import QuestionBank from './components/QuestionBank'
+
+// Heavy tabs/modal load on demand instead of bloating the first bundle.
+const LiveExamRoom = lazy(() => import('./components/LiveExamRoom'))
+const QuestionBank = lazy(() => import('./components/QuestionBank'))
+const AuthModal = lazy(() => import('./components/AuthModal'))
 
 const STORAGE_KEY = 'hsc2028_only_discipline_v1'
-const getTodayKey = () => new Date().toISOString().slice(0, 10)
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ড্যাশবোর্ড', en: 'Dashboard', icon: LayoutGrid },
@@ -68,10 +71,24 @@ function loadState() {
   }
 }
 
+function normalizeTasks(taskList, today = getTodayKey()) {
+  if (!Array.isArray(taskList)) return []
+  return taskList
+    .filter((t) => !t.completed || !t.taskDate || t.taskDate === today)
+    .map((t) => {
+      if (!t.taskDate) return { ...t, taskDate: today, missed: Boolean(t.missed) }
+      if (t.taskDate < today && !t.completed) return { ...t, missed: true }
+      return t
+    })
+}
+
+// Tasks the user actually created on this device (vs. the t1-t4 demo seed),
+// so a cloud hydrate never silently wipes them out.
+const isUserCreatedTaskId = (id) => /^t-\d+$/.test(String(id || '')) || String(id || '').startsWith('r-')
+
 export default function App() {
   const saved = useMemo(() => loadState(), [])
   const [activeTab, setActiveTab] = useState('dashboard')
-  const [lang, setLang] = useState('bn')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [user, setUser] = useState(null)
@@ -108,14 +125,31 @@ export default function App() {
   // Live hydrate from Supabase when user logs in
   useEffect(() => {
     if (!user) return
+    syncProfile(user)
     let active = true
     fetchCloudSnapshot(user).then((snap) => {
       if (!active || !snap) return
-      if (snap.tasks && snap.tasks.length > 0) setTasks(snap.tasks)
+      if (snap.tasks && snap.tasks.length > 0) {
+        const cloudTasks = normalizeTasks(snap.tasks)
+        // Merge (don't replace) so tasks created locally before login survive.
+        setTasks((prev) => {
+          const cloudIds = new Set(cloudTasks.map((t) => t.id))
+          const localOnly = prev.filter((t) => !cloudIds.has(t.id) && isUserCreatedTaskId(t.id))
+          return normalizeTasks([...cloudTasks, ...localOnly])
+        })
+      }
       if (snap.syllabusProgress && Object.keys(snap.syllabusProgress).length > 0) {
         setSyllabusProgress(snap.syllabusProgress)
       }
-      if (snap.sessions && snap.sessions.length > 0) setSessions(snap.sessions)
+      if (snap.sessions && snap.sessions.length > 0) {
+        setSessions((prev) => {
+          const cloudIds = new Set(snap.sessions.map((sess) => sess.id))
+          const localOnly = prev.filter((sess) => sess.id !== 'seed-1' && !cloudIds.has(sess.id))
+          return [...snap.sessions, ...localOnly].sort(
+            (a, b) => new Date(a.completedAt || 0) - new Date(b.completedAt || 0)
+          )
+        })
+      }
       if (snap.commitment) {
         setPledgeSigned(snap.commitment.pledgeSigned)
         setCheckedRules(snap.commitment.checkedRules)
@@ -127,19 +161,7 @@ export default function App() {
     }
   }, [user])
 
-  const [tasks, setTasks] = useState(() => {
-    const today = getTodayKey()
-    const rawTasks = saved?.tasks ?? DEFAULT_TASKS
-    return rawTasks
-      .filter((t) => !t.completed || !t.taskDate || t.taskDate === today)
-      .map((t) => {
-        if (!t.taskDate) return { ...t, taskDate: today, missed: Boolean(t.missed) }
-        if (t.taskDate < today && !t.completed) {
-          return { ...t, missed: true }
-        }
-        return t
-      })
-  })
+  const [tasks, setTasks] = useState(() => normalizeTasks(saved?.tasks ?? DEFAULT_TASKS))
   const [syllabusProgress, setSyllabusProgress] = useState(
     saved?.syllabusProgress ?? {
       'phy1-1': 'completed',
@@ -160,13 +182,54 @@ export default function App() {
       },
     ]
   )
-  const [checkedRules, setCheckedRules] = useState(saved?.checkedRules ?? ['r1', 'r4'])
-  const [pledgeSigned, setPledgeSigned] = useState(saved?.pledgeSigned ?? false)
-  const [reflection, setReflection] = useState(saved?.reflection ?? '')
-  const [streak] = useState(saved?.streak ?? 0)
+  const savedIsToday = saved?.commitmentDate === getTodayKey()
+  const commitmentStale = Boolean(saved?.commitmentDate) && !savedIsToday
+  const [checkedRules, setCheckedRules] = useState(() =>
+    commitmentStale ? [] : (saved?.checkedRules ?? ['r1', 'r4'])
+  )
+  const [pledgeSigned, setPledgeSigned] = useState(() =>
+    commitmentStale ? false : (saved?.pledgeSigned ?? false)
+  )
+  const [reflection, setReflection] = useState(() =>
+    commitmentStale ? '' : (saved?.reflection ?? '')
+  )
+
+  // Real streak derived from session dates (it used to be a constant 0 that
+  // was never updated).
+  const streak = useMemo(() => computeStreak(sessions), [sessions])
+
+  // Latest commitment values for the debounced cloud sync (see below).
+  const pledgeRef = useRef(pledgeSigned)
+  const rulesRef = useRef(checkedRules)
+  const reflectionRef = useRef(reflection)
+  const commitmentTimerRef = useRef(null)
+  useEffect(() => {
+    pledgeRef.current = pledgeSigned
+    rulesRef.current = checkedRules
+    reflectionRef.current = reflection
+  }, [pledgeSigned, checkedRules, reflection])
+  useEffect(
+    () => () => {
+      if (commitmentTimerRef.current) clearTimeout(commitmentTimerRef.current)
+    },
+    []
+  )
 
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [newTaskSubject, setNewTaskSubject] = useState(HSC_SUBJECTS[0].name)
+  const [leaderboardRows, setLeaderboardRows] = useState(null)
+
+  // Real leaderboard from Supabase; demo rows remain as an offline fallback.
+  useEffect(() => {
+    if (activeTab !== 'leaderboard') return
+    let active = true
+    fetchLeaderboard().then((rows) => {
+      if (active && rows) setLeaderboardRows(rows)
+    })
+    return () => {
+      active = false
+    }
+  }, [activeTab])
 
   useEffect(() => {
     try {
@@ -179,6 +242,7 @@ export default function App() {
           checkedRules,
           pledgeSigned,
           reflection,
+          commitmentDate: getTodayKey(),
           streak,
         })
       )
@@ -220,13 +284,47 @@ export default function App() {
     }
   }
 
+  // Append today's final routine without dropping existing tasks and
+  // without duplicating items already in today's list. Server-returned ids
+  // replace the temp ids so later toggle/delete sync to the right rows.
+  const loadRoutineTasks = async () => {
+    const today = getTodayKey()
+    const existingTitles = new Set(
+      tasks.filter((t) => !t.taskDate || t.taskDate === today).map((t) => t.title)
+    )
+    const newRoutineTasks = FINAL_DAILY_ROUTINE.filter(
+      (item) => !existingTitles.has(item.title)
+    ).map((item, idx) => ({
+      id: `r-${Date.now()}-${idx}`,
+      title: item.title,
+      subject: item.subject,
+      durationMin: item.durationMin,
+      completed: false,
+      taskDate: today,
+      missed: false,
+    }))
+    if (newRoutineTasks.length === 0) return
+
+    setTasks((prev) => [...prev, ...newRoutineTasks])
+
+    const idMap = {}
+    await Promise.all(
+      newRoutineTasks.map(async (rt) => {
+        const row = await syncAddTask(user, rt)
+        if (row?.id) idMap[rt.id] = row.id
+      })
+    )
+    if (Object.keys(idMap).length > 0) {
+      setTasks((prev) => prev.map((t) => (idMap[t.id] ? { ...t, id: idMap[t.id] } : t)))
+    }
+  }
+
   const toggleTask = (id) => {
-    setTasks((prev) => {
-      const target = prev.find((t) => t.id === id)
-      const nextCompleted = target ? !target.completed : false
-      syncToggleTask(user, id, nextCompleted)
-      return prev.map((t) => (t.id === id ? { ...t, completed: nextCompleted } : t))
-    })
+    const target = tasks.find((t) => t.id === id)
+    if (!target) return
+    const nextCompleted = !target.completed
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, completed: nextCompleted } : t)))
+    syncToggleTask(user, id, nextCompleted)
   }
 
   const deleteTask = (id) => {
@@ -240,17 +338,88 @@ export default function App() {
   }
 
   const toggleRule = (ruleId) => {
-    setCheckedRules((prev) => {
-      const next = prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId]
-      syncCommitment(user, { pledgeSigned, checkedRules: next, reflection })
-      return next
-    })
+    const next = checkedRules.includes(ruleId)
+      ? checkedRules.filter((id) => id !== ruleId)
+      : [...checkedRules, ruleId]
+    setCheckedRules(next)
+    syncCommitment(user, { pledgeSigned, checkedRules: next, reflection })
   }
+
+  // Reflection typing used to upsert to Supabase on every keystroke (slow,
+  // and responses could land out of order). Debounce it, syncing the
+  // latest committed rule/pledge values via refs.
+  const scheduleCommitmentSync = () => {
+    if (commitmentTimerRef.current) clearTimeout(commitmentTimerRef.current)
+    commitmentTimerRef.current = setTimeout(() => {
+      syncCommitment(user, {
+        pledgeSigned: pledgeRef.current,
+        checkedRules: rulesRef.current,
+        reflection: reflectionRef.current,
+      })
+    }, 800)
+  }
+
+  const scoreFromAggregates = (r) =>
+    Math.round(
+      (r.tasks_total > 0 ? (r.tasks_done / r.tasks_total) * 400 : 0) +
+        Math.min((r.total_minutes || 0) / (20 * 60), 1) * 400 +
+        Math.min((r.session_days || 0) / 14, 1) * 200
+    )
+
+  const isRealLeaderboard = Boolean(leaderboardRows?.length)
+  const displayedLeaderboard = isRealLeaderboard
+    ? leaderboardRows
+        .map((r) => ({
+          key: r.user_id,
+          name: r.full_name,
+          college: r.institution || '—',
+          streak: r.streak_days,
+          hours: (r.total_minutes / 60).toFixed(1),
+          score: scoreFromAggregates(r),
+          isYou: user?.id === r.user_id,
+          isDemo: false,
+        }))
+        .sort((a, b) => b.score - a.score)
+    : [
+        ...LEADERBOARD_SEED.map((r) => ({
+          key: `demo-${r.rank}`,
+          name: r.name,
+          college: r.college,
+          streak: r.streak,
+          hours: r.hours,
+          score: r.score,
+          isYou: false,
+          isDemo: true,
+        })),
+        {
+          key: 'you',
+          name: user?.user_metadata?.full_name || 'তুমি (HSC 2028)',
+          college: user?.user_metadata?.institution || 'Science Group',
+          streak,
+          hours: (totalFocusMinutes / 60).toFixed(1),
+          score: disciplineScore * 10,
+          isYou: true,
+          isDemo: false,
+        },
+      ].sort((a, b) => b.score - a.score)
+
+  const last7Days = getLast7DaysFocus(sessions)
+  const last7Total = last7Days.reduce((acc, d) => acc + d.minutes, 0)
+  const last7Max = Math.max(0, ...last7Days.map((d) => d.minutes))
+
+  const tabFallback = (
+    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+      লোড হচ্ছে…
+    </div>
+  )
 
   const switchTab = (id) => {
     setActiveTab(id)
     setMobileMenuOpen(false)
   }
+
+  const userInitial =
+    ((user?.user_metadata?.full_name || user?.email || 'S').trim()[0] || 'S').toUpperCase()
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex transition-colors duration-200">
@@ -280,6 +449,7 @@ export default function App() {
           </div>
           <button
             onClick={() => setMobileMenuOpen(false)}
+            aria-label="সাইডবার বন্ধ করুন"
             className="lg:hidden rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="h-5 w-5" />
@@ -302,7 +472,7 @@ export default function App() {
               >
                 <span className="flex items-center gap-3">
                   <Icon className={`h-4 w-4 ${active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500'}`} />
-                  {lang === 'bn' ? item.label : item.en}
+                  {item.label}
                 </span>
                 {item.live && <span className="h-2 w-2 rounded-full bg-emerald-500" />}
               </button>
@@ -328,6 +498,7 @@ export default function App() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileMenuOpen(true)}
+              aria-label="সাইডবার খুলুন"
               className="lg:hidden rounded-lg p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <Menu className="h-5 w-5" />
@@ -341,26 +512,19 @@ export default function App() {
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => setDarkMode((d) => !d)}
+              aria-label={darkMode ? 'Light mode চালু করুন' : 'Dark mode চালু করুন'}
               className="inline-flex items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2 text-slate-700 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
               title={darkMode ? 'Light Mode' : 'Dark Mode'}
             >
               {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
             <button
-              onClick={() => setLang((l) => (l === 'bn' ? 'en' : 'bn'))}
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
-            >
-              <Globe className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-              {lang === 'bn' ? 'EN' : 'বাং'}
-            </button>
-            <button
               onClick={() => setAuthModalOpen(true)}
+              aria-label="লগইন / অ্যাকাউন্ট"
               className="h-9 w-9 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center justify-center shadow-sm hover:bg-blue-700 transition"
               title={user ? user.email : 'লগইন / সাইন আপ'}
             >
-              {user
-                ? (user.user_metadata?.full_name || user.email || 'S')[0].toUpperCase()
-                : 'S'}
+              {userInitial}
             </button>
           </div>
         </header>
@@ -378,9 +542,7 @@ export default function App() {
                       HSC 2028 · Science
                     </span>
                     <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
-                      {lang === 'bn'
-                        ? 'স্বাগতম, বিজ্ঞান বিভাগের শিক্ষার্থী'
-                        : 'Welcome, Science Student'}
+                      স্বাগতম, বিজ্ঞান বিভাগের শিক্ষার্থী
                     </h2>
                     <p className="mt-2.5 text-sm sm:text-base text-blue-100 max-w-xl">
                       প্রতিদিনের শৃঙ্খলাই HSC 2028-এ সেরা ফলাফলের চাবিকাঠি।
@@ -446,8 +608,51 @@ export default function App() {
                     <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
                     প্রস্তুত
                   </p>
-                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">রিয়েলটাইম মাল্টি-ইউজার</p>
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    {isSupabaseConfigured ? 'রিয়েলটাইম মাল্টি-ইউজার' : 'লোকাল প্র্যাকটিস মোড'}
+                  </p>
                 </div>
+              </div>
+
+              {/* Last 7 days focus chart */}
+              <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <div>
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white">গত ৭ দিনের ফোকাস</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">প্রতিদিনের মোট স্টাডি মিনিট</p>
+                  </div>
+                  <span className="rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-3 py-1 text-xs font-bold text-blue-700 dark:text-blue-300">
+                    মোট {Math.floor(last7Total / 60)}h {last7Total % 60}m
+                  </span>
+                </div>
+                {last7Total === 0 ? (
+                  <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                    এখনো কোনো ফোকাস সেশন লগ হয়নি — ফোকাস টাইমার থেকে প্রথম সেশন শুরু করো!
+                  </p>
+                ) : (
+                  <div className="flex h-44 items-end gap-2 sm:gap-3">
+                    {last7Days.map((d) => {
+                      const pct = last7Max > 0 ? Math.max(6, Math.round((d.minutes / last7Max) * 100)) : 0
+                      return (
+                        <div key={d.key} className="flex flex-1 flex-col items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{d.minutes}m</span>
+                          <div className="flex h-28 w-full items-end">
+                            <div
+                              className={`w-full rounded-t-lg transition-all duration-300 ${
+                                d.key === getTodayKey()
+                                  ? 'bg-blue-600'
+                                  : 'bg-blue-300 dark:bg-blue-500/60'
+                              }`}
+                              style={{ height: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{d.weekdayLabel}</span>
+                          <span className="text-[10px] leading-none text-slate-400 dark:text-slate-500">{d.dateLabel}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Lower 2-column grid */}
@@ -464,14 +669,26 @@ export default function App() {
                     </span>
                   </div>
 
-                  <form onSubmit={handleAddTask} className="flex gap-2 mb-4">
+                  <form onSubmit={handleAddTask} className="flex flex-wrap gap-2 mb-4">
                     <input
                       type="text"
                       value={newTaskTitle}
                       onChange={(e) => setNewTaskTitle(e.target.value)}
                       placeholder="নতুন টাস্ক যোগ করুন (যেমন: ভেক্টর সৃজনশীল)"
-                      className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
+                      className="flex-1 min-w-[180px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
                     />
+                    <select
+                      value={newTaskSubject}
+                      onChange={(e) => setNewTaskSubject(e.target.value)}
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
+                      title="বিষয় নির্বাচন করুন"
+                    >
+                      {HSC_SUBJECTS.map((sub) => (
+                        <option key={sub.id} value={sub.name}>
+                          {sub.name}
+                        </option>
+                      ))}
+                    </select>
                     <button
                       type="submit"
                       className="shrink-0 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition shadow-sm"
@@ -514,6 +731,7 @@ export default function App() {
                           onClick={() => deleteTask(t.id)}
                           className="p-1.5 text-slate-400 hover:text-rose-500 transition"
                           title="Delete"
+                          aria-label="টাস্ক মুছুন"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -527,7 +745,7 @@ export default function App() {
                   <div>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 mb-3">
                       <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                      Supabase Realtime সংযুক্ত
+                      {isSupabaseConfigured ? 'Supabase Realtime সংযুক্ত' : 'লোকাল প্র্যাকটিস মোড'}
                     </span>
                     <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">লাইভ এক্সাম রুম</h3>
                     <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -549,21 +767,7 @@ export default function App() {
           {activeTab === 'routine' && (
             <DailyRoutine
               onCopyToToday={() => {
-                const today = getTodayKey()
-                const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
-                  id: `r-${Date.now()}-${idx}`,
-                  title: item.title,
-                  subject: item.subject,
-                  durationMin: item.durationMin,
-                  completed: false,
-                  taskDate: today,
-                  missed: false,
-                }))
-                setTasks((prev) => {
-                  const carryOver = prev.filter((t) => !t.completed && t.missed)
-                  return [...carryOver, ...routineTasks]
-                })
-                routineTasks.forEach((rt) => syncAddTask(user, rt))
+                loadRoutineTasks()
                 setActiveTab('tasks')
               }}
             />
@@ -588,23 +792,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const today = getTodayKey()
-                      const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
-                        id: `r-${Date.now()}-${idx}`,
-                        title: item.title,
-                        subject: item.subject,
-                        durationMin: item.durationMin,
-                        completed: false,
-                        taskDate: today,
-                        missed: false,
-                      }))
-                      setTasks((prev) => {
-                        const carryOver = prev.filter((t) => !t.completed && t.missed)
-                        return [...carryOver, ...routineTasks]
-                      })
-                      routineTasks.forEach((rt) => syncAddTask(user, rt))
-                    }}
+                    onClick={() => loadRoutineTasks()}
                     className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition shadow-sm"
                   >
                     + ফাইনাল রুটিন লোড করুন (৬.৫ ঘণ্টা)
@@ -679,6 +867,8 @@ export default function App() {
                     <button
                       onClick={() => deleteTask(t.id)}
                       className="p-2 text-slate-400 hover:text-rose-500 transition"
+                      aria-label="টাস্ক মুছুন"
+                      title="Delete"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -688,9 +878,17 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'live' && <LiveExamRoom />}
+          {activeTab === 'live' && (
+            <Suspense fallback={tabFallback}>
+              <LiveExamRoom />
+            </Suspense>
+          )}
 
-          {activeTab === 'questions' && <QuestionBank />}
+          {activeTab === 'questions' && (
+            <Suspense fallback={tabFallback}>
+              <QuestionBank />
+            </Suspense>
+          )}
 
           {activeTab === 'syllabus' && (
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
@@ -726,7 +924,7 @@ export default function App() {
                 reflection={reflection}
                 onChangeReflection={(val) => {
                   setReflection(val)
-                  syncCommitment(user, { pledgeSigned, checkedRules, reflection: val })
+                  scheduleCommitmentSync()
                 }}
               />
             </div>
@@ -738,9 +936,15 @@ export default function App() {
                 <Trophy className="h-5 w-5 text-amber-500" />
                 HSC 2028 ডিসিপ্লিন লিডারবোর্ড
               </h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">
-                তোমার বর্তমান স্কোর: <strong className="text-blue-600 dark:text-blue-400">{disciplineScore}%</strong>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">
+                তোমার আজকের ডিসিপ্লিন স্কোর:{' '}
+                <strong className="text-blue-600 dark:text-blue-400">{disciplineScore}%</strong>
               </p>
+              {!isRealLeaderboard && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 mb-4">
+                  এখন demo শিক্ষার্থী দেখানো হচ্ছে — signup/login করলেই আসল leaderboard-এ তোমার নাম আসবে।
+                </p>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
@@ -754,24 +958,35 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {LEADERBOARD_SEED.map((row) => (
-                      <tr key={row.rank} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                        <td className="py-3 px-3 font-bold text-blue-700 dark:text-blue-400">#{row.rank}</td>
-                        <td className="py-3 px-3 font-semibold text-slate-900 dark:text-slate-100">{row.name}</td>
+                    {displayedLeaderboard.map((row, idx) => (
+                      <tr
+                        key={row.key}
+                        className={
+                          row.isYou
+                            ? 'bg-blue-50/70 dark:bg-blue-500/15'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 transition'
+                        }
+                      >
+                        <td className="py-3 px-3 font-bold text-blue-700 dark:text-blue-400">#{idx + 1}</td>
+                        <td className="py-3 px-3 font-semibold text-slate-900 dark:text-slate-100">
+                          {row.name}
+                          {row.isDemo && (
+                            <span className="ml-1.5 rounded-full bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                              ডেমো
+                            </span>
+                          )}
+                          {row.isYou && (
+                            <span className="ml-1.5 rounded-full bg-blue-100 dark:bg-blue-500/25 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300">
+                              তুমি
+                            </span>
+                          )}
+                        </td>
                         <td className="py-3 px-3 text-slate-500 dark:text-slate-400">{row.college}</td>
                         <td className="py-3 px-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{row.streak}d</td>
                         <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300">{row.hours}h</td>
                         <td className="py-3 px-3 text-right font-extrabold text-blue-700 dark:text-blue-400">{row.score}</td>
                       </tr>
                     ))}
-                    <tr className="bg-blue-50/70 dark:bg-blue-500/15">
-                      <td className="py-3 px-3 font-bold text-blue-700 dark:text-blue-300">You</td>
-                      <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">তুমি (HSC 2028)</td>
-                      <td className="py-3 px-3 text-slate-600 dark:text-slate-300">Science Group</td>
-                      <td className="py-3 px-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{streak}d</td>
-                      <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300">{(totalFocusMinutes / 60).toFixed(1)}h</td>
-                      <td className="py-3 px-3 text-right font-extrabold text-blue-700 dark:text-blue-300">{disciplineScore * 10}</td>
-                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -780,11 +995,15 @@ export default function App() {
         </main>
       </div>
 
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        user={user}
-      />
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal
+            isOpen={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            user={user}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

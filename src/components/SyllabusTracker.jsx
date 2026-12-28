@@ -120,7 +120,7 @@ export default function SyllabusTracker({ progressMap, onUpdateStatus }) {
         <div className="grid gap-2.5 sm:grid-cols-2">
           {subject.chapters.map((ch) => {
             const status = progressMap[ch.id] || 'not_started'
-            const meta = STATUS_META[status]
+            const meta = STATUS_META[status] || STATUS_META.not_started
             const Icon = meta.icon
             return (
               <button

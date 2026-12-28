@@ -58,6 +58,7 @@ export default function LiveExamRoom() {
   })
   const [roomCodeInput, setRoomCodeInput] = useState('')
   const [subject, setSubject] = useState(HSC_SUBJECTS[0].name)
+  const [examSubject, setExamSubject] = useState('')
   const [durationMin, setDurationMin] = useState(5)
 
   // Room phase: 'idle' | 'lobby' | 'exam' | 'result'
@@ -65,13 +66,26 @@ export default function LiveExamRoom() {
   const [activeRoom, setActiveRoom] = useState(null)
   const [isHost, setIsHost] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [channelStatus, setChannelStatus] = useState('idle')
 
   // Custom Question Bank folders (loaded from localStorage)
   const customMcqs = useMemo(() => {
     try {
       const raw = localStorage.getItem('hsc2028_custom_mcqs')
       const parsed = raw ? JSON.parse(raw) : []
-      return Array.isArray(parsed) ? parsed : []
+      if (!Array.isArray(parsed)) return []
+      return parsed
+        .filter(
+          (q) =>
+            q &&
+            typeof q.q === 'string' &&
+            Array.isArray(q.options) &&
+            q.options.length >= 2 &&
+            Number.isInteger(q.answer) &&
+            q.answer >= 0 &&
+            q.answer < q.options.length
+        )
+        .map((q) => ({ ...q, options: q.options.map((o) => String(o)) }))
     } catch {
       return []
     }
@@ -93,11 +107,19 @@ export default function LiveExamRoom() {
   const [questionCount, setQuestionCount] = useState(5)
   const [examQuestions, setExamQuestions] = useState(SAMPLE_QUESTIONS)
 
+  useEffect(() => {
+    if (selectedFolder !== 'demo' && !folderMap[selectedFolder]) {
+      setSelectedFolder('demo')
+    }
+  }, [folderMap, selectedFolder])
+
   // Realtime state
   const [participants, setParticipants] = useState([])
   const [leaderboard, setLeaderboard] = useState([])
   const channelRef = useRef(null)
   const myIdRef = useRef(`u-${Math.random().toString(36).slice(2, 9)}`)
+  const submittedRef = useRef(false)
+  const submitExamRef = useRef(null)
 
   // Exam state
   const [currentIdx, setCurrentIdx] = useState(0)
@@ -148,6 +170,7 @@ export default function LiveExamRoom() {
     }
 
     if (!isSupabaseConfigured || !supabase) {
+      setChannelStatus('LOCAL')
       setParticipants([me])
       return
     }
@@ -169,7 +192,10 @@ export default function LiveExamRoom() {
           setDurationMin(payload.durationMin)
           setTimeLeft(payload.durationMin * 60)
         }
-        if (payload?.subject) setSubject(payload.subject)
+        if (payload?.subject) {
+          setSubject(payload.subject)
+          setExamSubject(payload.subject)
+        }
         if (Array.isArray(payload?.questions) && payload.questions.length > 0) {
           setExamQuestions(payload.questions)
         }
@@ -177,6 +203,8 @@ export default function LiveExamRoom() {
         setCurrentIdx(0)
         setTabWarnings(0)
         setStartedAt(Date.now())
+        submittedRef.current = false
+        setLeaderboard([])
         setPhase('exam')
       })
       .on('broadcast', { event: 'submit_score' }, ({ payload }) => {
@@ -190,6 +218,7 @@ export default function LiveExamRoom() {
         })
       })
       .subscribe(async (status) => {
+        setChannelStatus(status)
         if (status === 'SUBSCRIBED') {
           await channel.track(me)
         }
@@ -197,26 +226,33 @@ export default function LiveExamRoom() {
 
     channelRef.current = channel
     return () => {
-      channel.unsubscribe()
-      channelRef.current = null
+      setChannelStatus('idle')
+      supabase.removeChannel(channel).catch(() => {})
+      if (channelRef.current === channel) channelRef.current = null
     }
   }, [activeRoom, displayName, isHost])
+
+  // Keep a ref to the latest submit handler so the timeout path always
+  // scores with the current answers — not the ones from when the exam began.
+  useEffect(() => {
+    submitExamRef.current = handleSubmitExam
+  })
 
   // Countdown timer during exam
   useEffect(() => {
     if (phase !== 'exam') return
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer)
-          handleSubmitExam()
-          return 0
-        }
-        return prev - 1
-      })
+      setTimeLeft((prev) => Math.max(0, prev - 1))
     }, 1000)
     return () => clearInterval(timer)
   }, [phase])
+
+  // Time's up -> auto-submit exactly once.
+  useEffect(() => {
+    if (phase === 'exam' && timeLeft === 0 && !submittedRef.current) {
+      submitExamRef.current?.()
+    }
+  }, [phase, timeLeft])
 
   // Anti-cheat tab switch detection
   useEffect(() => {
@@ -258,7 +294,7 @@ export default function LiveExamRoom() {
     setPhase('lobby')
   }
 
-  const handleStartExam = () => {
+  const handleStartExam = async () => {
     const pool =
       selectedFolder === 'demo' ? SAMPLE_QUESTIONS : folderMap[selectedFolder] || SAMPLE_QUESTIONS
     const count = Math.min(Math.max(1, Number(questionCount) || pool.length), pool.length)
@@ -267,6 +303,9 @@ export default function LiveExamRoom() {
 
     setExamQuestions(shuffled)
     setSubject(chosenSubject)
+    setExamSubject(chosenSubject)
+    submittedRef.current = false
+    setLeaderboard([])
     setAnswers({})
     setCurrentIdx(0)
     setTabWarnings(0)
@@ -274,14 +313,17 @@ export default function LiveExamRoom() {
     setStartedAt(Date.now())
     setPhase('exam')
 
-    channelRef.current?.send({
+    await channelRef.current?.send({
       type: 'broadcast',
       event: 'start_exam',
       payload: { durationMin, subject: chosenSubject, questions: shuffled },
-    })
+    })?.catch(() => {})
   }
 
   const handleSubmitExam = () => {
+    if (submittedRef.current) return
+    submittedRef.current = true
+
     const timeSec = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : durationMin * 60
     const entry = {
       id: myIdRef.current,
@@ -292,36 +334,35 @@ export default function LiveExamRoom() {
       tabWarnings,
     }
 
-    setLeaderboard((prev) => {
-      const filtered = prev.filter((r) => r.id !== entry.id)
-      const nextBoard = [...filtered, entry].sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score
-        return a.timeSec - b.timeSec
-      })
-      // Save/update this room's leaderboard in history so it can be viewed later
-      setExamHistory((hist) => {
-        const record = {
-          roomCode: activeRoom,
-          subject,
-          date: new Date().toLocaleDateString('bn-BD'),
-          leaderboard: nextBoard,
-        }
-        const rest = hist.filter((h) => h.roomCode !== activeRoom)
-        return [record, ...rest].slice(0, 10)
-      })
-      return nextBoard
+    const nextBoard = [...leaderboard.filter((r) => r.id !== entry.id), entry].sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score
+      return a.timeSec - b.timeSec
+    })
+    setLeaderboard(nextBoard)
+
+    // Save/update this room's leaderboard in history so it can be viewed later
+    setExamHistory((hist) => {
+      const record = {
+        roomCode: activeRoom,
+        subject: examSubject || subject,
+        date: new Date().toLocaleDateString('bn-BD'),
+        leaderboard: nextBoard,
+      }
+      const rest = hist.filter((h) => h.roomCode !== activeRoom)
+      return [record, ...rest].slice(0, 10)
     })
 
     channelRef.current?.send({
       type: 'broadcast',
       event: 'submit_score',
       payload: entry,
-    })
+    })?.catch(() => {})
 
     setPhase('result')
   }
 
   const handleLeaveRoom = () => {
+    submittedRef.current = false
     setActiveRoom(null)
     setPhase('idle')
     setParticipants([])
@@ -330,11 +371,15 @@ export default function LiveExamRoom() {
     setTabWarnings(0)
   }
 
-  const copyCode = () => {
-    if (!activeRoom) return
-    navigator.clipboard?.writeText(activeRoom)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
+  const copyCode = async () => {
+    if (!activeRoom || !navigator.clipboard) return
+    try {
+      await navigator.clipboard.writeText(activeRoom)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      setCopied(false)
+    }
   }
 
   const mins = String(Math.floor(timeLeft / 60)).padStart(2, '0')
@@ -568,7 +613,9 @@ export default function LiveExamRoom() {
                   </p>
                 </div>
                 <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                  {participants.length} জন অনলাইনে
+                  {isSupabaseConfigured && channelStatus !== 'SUBSCRIBED'
+                    ? 'কানেক্ট হচ্ছে…'
+                    : `${participants.length} জন অনলাইনে`}
                 </span>
               </div>
 
@@ -594,10 +641,13 @@ export default function LiveExamRoom() {
               {isHost ? (
                 <button
                   onClick={handleStartExam}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 transition shadow-sm"
+                  disabled={isSupabaseConfigured && channelStatus !== 'SUBSCRIBED'}
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Play className="h-4 w-4" />
-                  সবার জন্য পরীক্ষা শুরু করুন
+                  {isSupabaseConfigured && channelStatus !== 'SUBSCRIBED'
+                    ? 'Realtime কানেক্ট হচ্ছে…'
+                    : 'সবার জন্য পরীক্ষা শুরু করুন'}
                 </button>
               ) : (
                 <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">

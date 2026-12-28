@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, RotateCcw, Flame, CheckCircle2, Timer } from 'lucide-react'
 import { HSC_SUBJECTS } from '../data/syllabus'
+import { getTodayKey, toDateKey } from '../lib/dateUtils'
 
 const MODES = [
   { id: 'pomodoro', label: 'Pomodoro (25/5)', focusMin: 25, breakMin: 5 },
@@ -17,36 +18,48 @@ export default function FocusTimer({ sessions, onAddSession }) {
 
   const [secondsLeft, setSecondsLeft] = useState(totalSeconds)
   const [running, setRunning] = useState(false)
-  const intervalRef = useRef(null)
+  // Guards against logging the same finished session twice (StrictMode
+  // double-effects, completion effect re-runs, ...).
+  const completionLoggedRef = useRef(false)
 
   useEffect(() => {
     setRunning(false)
+    completionLoggedRef.current = false
     setSecondsLeft((isBreak ? activeMode.breakMin : activeMode.focusMin) * 60)
   }, [modeId, isBreak, activeMode.breakMin, activeMode.focusMin])
 
+  // Pure countdown — no side effects inside the state updater.
   useEffect(() => {
     if (!running) return
-    intervalRef.current = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(intervalRef.current)
-          setRunning(false)
-          if (!isBreak) {
-            onAddSession({
-              id: `s-${Date.now()}`,
-              subject: selectedSubject,
-              minutes: activeMode.focusMin,
-              mode: activeMode.label,
-              completedAt: new Date().toISOString(),
-            })
-          }
-          return 0
-        }
-        return prev - 1
-      })
+    const id = setInterval(() => {
+      setSecondsLeft((prev) => Math.max(0, prev - 1))
     }, 1000)
-    return () => clearInterval(intervalRef.current)
-  }, [running, isBreak, activeMode, selectedSubject, onAddSession])
+    return () => clearInterval(id)
+  }, [running])
+
+  // Log the finished focus session exactly once when the timer reaches 0.
+  useEffect(() => {
+    if (!running || secondsLeft > 0) return
+    setRunning(false)
+    if (!isBreak && !completionLoggedRef.current) {
+      completionLoggedRef.current = true
+      onAddSession({
+        id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        subject: selectedSubject,
+        minutes: activeMode.focusMin,
+        mode: activeMode.label,
+        completedAt: new Date().toISOString(),
+      })
+    }
+  }, [running, secondsLeft, isBreak, activeMode, selectedSubject, onAddSession])
+
+  const handleToggleRun = () => {
+    if (!running && secondsLeft === 0) {
+      completionLoggedRef.current = false
+      setSecondsLeft(totalSeconds)
+    }
+    setRunning((r) => !r)
+  }
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0')
   const secs = String(secondsLeft % 60).padStart(2, '0')
@@ -56,7 +69,11 @@ export default function FocusTimer({ sessions, onAddSession }) {
   const circumference = 2 * Math.PI * radius
   const strokeDashoffset = circumference - (progress / 100) * circumference
 
-  const todayMinutes = sessions.reduce((acc, s) => acc + s.minutes, 0)
+  const todayKey = getTodayKey()
+  const todaySessions = sessions.filter(
+    (s) => !s.completedAt || toDateKey(new Date(s.completedAt)) === todayKey
+  )
+  const todayMinutes = todaySessions.reduce((acc, s) => acc + s.minutes, 0)
 
   return (
     <div className="grid gap-6 lg:grid-cols-5">
@@ -166,7 +183,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
 
           <div className="mt-6 flex flex-wrap justify-center items-center gap-3">
             <button
-              onClick={() => setRunning((r) => !r)}
+              onClick={handleToggleRun}
               className="flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 transition shadow-sm"
             >
               {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
@@ -175,6 +192,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
             <button
               onClick={() => {
                 setRunning(false)
+                completionLoggedRef.current = false
                 setSecondsLeft(totalSeconds)
               }}
               className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-950 px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900 transition"
@@ -183,16 +201,18 @@ export default function FocusTimer({ sessions, onAddSession }) {
               Reset
             </button>
             <button
+              disabled={running || secondsLeft === 0}
+              title={running ? 'টাইমার চলাকালীন ম্যানুয়াল লগ বন্ধ' : 'এই সেশনটি ম্যানুয়ালি লগ করুন'}
               onClick={() => {
                 onAddSession({
-                  id: `s-${Date.now()}`,
+                  id: `s-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
                   subject: selectedSubject,
                   minutes: activeMode.focusMin,
                   mode: 'Manual Log',
                   completedAt: new Date().toISOString(),
                 })
               }}
-              className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition"
+              className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <CheckCircle2 className="h-4 w-4" />
               Log +{activeMode.focusMin}m
@@ -213,12 +233,12 @@ export default function FocusTimer({ sessions, onAddSession }) {
         </div>
 
         <div className="space-y-2.5 overflow-y-auto max-h-[380px] pr-1">
-          {sessions.length === 0 ? (
+          {todaySessions.length === 0 ? (
             <p className="text-sm text-slate-500 font-bn text-center py-10">
               এখনও কোনো ফোকাস সেশন লগ করা হয়নি। আজকের প্রথম ২৫ মিনিট শুরু করো!
             </p>
           ) : (
-            sessions
+            todaySessions
               .slice()
               .reverse()
               .map((s) => (

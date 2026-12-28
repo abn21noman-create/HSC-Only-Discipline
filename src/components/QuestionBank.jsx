@@ -15,11 +15,33 @@ function loadList(key) {
   }
 }
 
+const isValidMcq = (m) =>
+  m &&
+  typeof m.q === 'string' &&
+  Array.isArray(m.options) &&
+  m.options.length === 4 &&
+  m.options.every((o) => typeof o === 'string') &&
+  Number.isInteger(m.answer) &&
+  m.answer >= 0 &&
+  m.answer < 4
+
+const isValidCq = (c) => c && typeof c.stem === 'string'
+
+const toSafeCq = (c) => ({
+  ...c,
+  parts: {
+    k: String(c.parts?.k || ''),
+    kh: String(c.parts?.kh || ''),
+    g: String(c.parts?.g || ''),
+    gh: String(c.parts?.gh || ''),
+  },
+})
+
 export default function QuestionBank() {
   const [type, setType] = useState('mcq')
   const [filterSubject, setFilterSubject] = useState('all')
-  const [mcqs, setMcqs] = useState(() => loadList(MCQ_KEY))
-  const [cqs, setCqs] = useState(() => loadList(CQ_KEY))
+  const [mcqs, setMcqs] = useState(() => loadList(MCQ_KEY).filter(isValidMcq))
+  const [cqs, setCqs] = useState(() => loadList(CQ_KEY).filter(isValidCq).map(toSafeCq))
 
   // MCQ Form
   const [subject, setSubject] = useState(HSC_SUBJECTS[0].name)
@@ -336,6 +358,8 @@ export default function QuestionBank() {
                     </div>
                     <button
                       onClick={() => setMcqs((prev) => prev.filter((x) => x.id !== m.id))}
+                      aria-label="MCQ মুছুন"
+                      title="মুছুন"
                       className="p-1.5 text-slate-400 hover:text-rose-500 transition"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -380,6 +404,8 @@ export default function QuestionBank() {
                   </div>
                   <button
                     onClick={() => setCqs((prev) => prev.filter((x) => x.id !== c.id))}
+                    aria-label="CQ মুছুন"
+                    title="মুছুন"
                     className="p-1.5 text-slate-400 hover:text-rose-500 transition"
                   >
                     <Trash2 className="h-4 w-4" />
