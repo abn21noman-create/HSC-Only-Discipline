@@ -60,18 +60,18 @@ export default function AuthModal({ isOpen, onClose, user }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl">
         <div className="flex items-center justify-between mb-5">
           <div>
-            <h3 className="text-lg font-bold text-slate-900">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white">
               {user ? 'তোমার অ্যাকাউন্ট' : mode === 'login' ? 'লগইন করুন' : 'নতুন অ্যাকাউন্ট খুলুন'}
             </h3>
-            <p className="text-xs text-slate-500">HSC 2028 · Science Only</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">HSC 2028 · Science Only</p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-200 transition"
           >
             <X className="h-5 w-5" />
           </button>
@@ -79,19 +79,19 @@ export default function AuthModal({ isOpen, onClose, user }) {
 
         {user ? (
           <div className="space-y-4">
-            <div className="flex items-center gap-3 rounded-xl bg-blue-50 border border-blue-100 p-4">
+            <div className="flex items-center gap-3 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 p-4">
               <div className="h-12 w-12 rounded-full bg-blue-600 text-white font-bold text-lg flex items-center justify-center">
                 {(user.user_metadata?.full_name || user.email || 'S')[0].toUpperCase()}
               </div>
               <div className="min-w-0">
-                <p className="font-bold text-slate-900 truncate">
+                <p className="font-bold text-slate-900 dark:text-white truncate">
                   {user.user_metadata?.full_name || 'HSC 2028 শিক্ষার্থী'}
                 </p>
-                <p className="text-xs text-slate-500 truncate">{user.email}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{user.email}</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-semibold text-emerald-700">
+            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-3.5 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               Supabase ক্লাউড অ্যাকাউন্ট সংযুক্ত আছে
             </div>
@@ -99,7 +99,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
             <button
               onClick={handleLogout}
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-sm font-bold text-rose-600 hover:bg-rose-100 transition"
+              className="w-full flex items-center justify-center gap-2 rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/15 py-2.5 text-sm font-bold text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition"
             >
               <LogOut className="h-4 w-4" />
               লগআউট করুন
@@ -107,7 +107,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
           </div>
         ) : (
           <div>
-            <div className="flex rounded-xl bg-slate-100 p-1 mb-5">
+            <div className="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 mb-5">
               <button
                 type="button"
                 onClick={() => {
@@ -116,7 +116,9 @@ export default function AuthModal({ isOpen, onClose, user }) {
                   setMessage(null)
                 }}
                 className={`flex-1 rounded-lg py-2 text-xs font-bold transition ${
-                  mode === 'login' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500'
+                  mode === 'login'
+                    ? 'bg-white dark:bg-slate-950 text-blue-700 dark:text-blue-400 shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 লগইন
@@ -129,7 +131,9 @@ export default function AuthModal({ isOpen, onClose, user }) {
                   setMessage(null)
                 }}
                 className={`flex-1 rounded-lg py-2 text-xs font-bold transition ${
-                  mode === 'signup' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500'
+                  mode === 'signup'
+                    ? 'bg-white dark:bg-slate-950 text-blue-700 dark:text-blue-400 shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 সাইন আপ
@@ -137,13 +141,13 @@ export default function AuthModal({ isOpen, onClose, user }) {
             </div>
 
             {error && (
-              <div className="mb-4 flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-700">
+              <div className="mb-4 flex items-start gap-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 p-3 text-xs text-rose-700 dark:text-rose-300">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>
             )}
             {message && (
-              <div className="mb-4 flex items-start gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-700">
+              <div className="mb-4 flex items-start gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 p-3 text-xs text-emerald-700 dark:text-emerald-300">
                 <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{message}</span>
               </div>
@@ -152,7 +156,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
             <form onSubmit={handleSubmit} className="space-y-3.5">
               {mode === 'signup' && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">পূর্ণ নাম</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">পূর্ণ নাম</label>
                   <div className="relative">
                     <User className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
                     <input
@@ -161,14 +165,14 @@ export default function AuthModal({ isOpen, onClose, user }) {
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="তোমার নাম"
                       required
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
                     />
                   </div>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">ইমেইল</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">ইমেইল</label>
                 <div className="relative">
                   <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
                   <input
@@ -177,13 +181,13 @@ export default function AuthModal({ isOpen, onClose, user }) {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="student@example.com"
                     required
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">পাসওয়ার্ড</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">পাসওয়ার্ড</label>
                 <div className="relative">
                   <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
                   <input
@@ -193,7 +197,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
                     placeholder="••••••••"
                     minLength={6}
                     required
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-9 pr-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
                   />
                 </div>
               </div>
