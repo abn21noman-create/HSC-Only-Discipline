@@ -20,11 +20,12 @@ import {
   HSC_SUBJECTS,
   LEADERBOARD_SEED,
 } from './data/syllabus'
-import { isSupabaseConfigured } from './lib/supabase'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
 import FocusTimer from './components/FocusTimer'
 import SyllabusTracker from './components/SyllabusTracker'
 import CommitmentMode from './components/CommitmentMode'
 import LiveExamRoom from './components/LiveExamRoom'
+import AuthModal from './components/AuthModal'
 
 const STORAGE_KEY = 'hsc2028_only_discipline_v1'
 
@@ -53,6 +54,19 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard')
   const [lang, setLang] = useState('bn')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [authModalOpen, setAuthModalOpen] = useState(false)
+  const [user, setUser] = useState(null)
+
+  useEffect(() => {
+    if (!supabase) return
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data?.session?.user ?? null)
+    })
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+    })
+    return () => listener?.subscription?.unsubscribe()
+  }, [])
 
   const [tasks, setTasks] = useState(saved?.tasks ?? DEFAULT_TASKS)
   const [syllabusProgress, setSyllabusProgress] = useState(
@@ -247,9 +261,15 @@ export default function App() {
               <Globe className="h-3.5 w-3.5 text-slate-500" />
               {lang === 'bn' ? 'EN' : 'বাং'}
             </button>
-            <div className="h-9 w-9 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center justify-center shadow-sm">
-              S
-            </div>
+            <button
+              onClick={() => setAuthModalOpen(true)}
+              className="h-9 w-9 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center justify-center shadow-sm hover:bg-blue-700 transition"
+              title={user ? user.email : 'লগইন / সাইন আপ'}
+            >
+              {user
+                ? (user.user_metadata?.full_name || user.email || 'S')[0].toUpperCase()
+                : 'S'}
+            </button>
           </div>
         </header>
 
@@ -592,6 +612,12 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        user={user}
+      />
     </div>
   )
 }
