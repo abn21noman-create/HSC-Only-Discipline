@@ -6,6 +6,8 @@ import {
   formatDateBn,
   getCurrentPhase,
   dailyQuota,
+  chapterClasses,
+  isFridayKey,
   buildSubjectPlan,
   getSubjectTodayTarget,
   loadPlanSettings,
@@ -59,6 +61,21 @@ test('dailyQuota rounds up, minimum 1', () => {
   assert.equal(dailyQuota({ lectures: 18, days: 15 }), 2)
   assert.equal(dailyQuota({ lectures: 5, days: 5 }), 1)
   assert.equal(dailyQuota({}), 1)
+})
+
+test('chapterClasses adds solving classes; quota uses the total', () => {
+  assert.equal(chapterClasses({ lectures: 5, solving: 1 }), 6)
+  assert.equal(chapterClasses({ lectures: 3 }), 3)
+  assert.equal(chapterClasses({}), 0)
+  assert.equal(dailyQuota({ lectures: 5, solving: 1, days: 9 }), 1)
+  assert.equal(dailyQuota({ lectures: 5, solving: 1, days: 4 }), 2)
+})
+
+test('isFridayKey detects Fridays (local calendar)', () => {
+  // 2027-01-01 is a Friday; 2027-01-02 is a Saturday.
+  assert.equal(isFridayKey('2027-01-01'), true)
+  assert.equal(isFridayKey('2027-01-02'), false)
+  assert.equal(isFridayKey('junk'), false)
 })
 
 test('buildSubjectPlan at daily pace (7/week) is consecutive', () => {

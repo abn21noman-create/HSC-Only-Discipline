@@ -17,7 +17,9 @@ import {
   PHASE1_END_KEY,
   READY_BY_KEY,
   buildSubjectPlan,
+  chapterClasses,
   dailyQuota,
+  isFridayKey,
   daysBetween,
   formatDateBn,
   getCurrentPhase,
@@ -81,9 +83,9 @@ const PACE_META = {
 }
 
 const PHASE_LABELS = {
-  1: 'পর্যায় ১ — প্রথম পড়া',
-  2: 'পর্যায় ২ — রিভিশন + বোর্ড প্রশ্ন',
-  3: 'পর্যায় ৩ — মডেল টেস্ট ও ফাইনাল',
+  1: 'পর্যায় ১ — প্রথম পড়া + Math Solving',
+  2: 'পর্যায় ২ — Revision (Analysis Roadmap) + বোর্ড প্রশ্ন',
+  3: 'পর্যায় ৩ — Exam Batch: মডেল টেস্ট ও ফাইনাল প্রস্তুতি',
 }
 
 export default function SyllabusTracker({ progressMap, onUpdateStatus }) {
@@ -125,6 +127,7 @@ export default function SyllabusTracker({ progressMap, onUpdateStatus }) {
   const daysToPhase1 = Math.max(0, daysBetween(todayKey, PHASE1_END_KEY))
   const daysToReady = Math.max(0, daysBetween(todayKey, READY_BY_KEY))
   const subjectPlanLate = subjectPlan.finishKey > PHASE1_END_KEY
+  const isFriday = isFridayKey(todayKey)
 
   return (
     <div className="space-y-6">
@@ -149,7 +152,7 @@ export default function SyllabusTracker({ progressMap, onUpdateStatus }) {
               HSC 2028 টার্গেট প্ল্যান
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 font-bn mt-1">
-              {PHASE_LABELS[phase]} · লক্ষ্য: ৩১ ডিসে ২০২৭-এর মধ্যে পুরো সিলেবাসের প্রথম পড়া শেষ, এরপর রিভিশন ও বোর্ড প্রশ্ন।
+              {PHASE_LABELS[phase]} · লক্ষ্য: ৩১ ডিসে ২০২৭-এর মধ্যে পুরো সিলেবাসের প্রথম পড়া শেষ, এরপর রিভিশন ও বোর্ড প্রশ্ন। Hulkenstein Master Plan কাঠামো: Basic Classes → Math Solving → Revision → Exam Batch — প্রতিদিন ২টা বিষয়, শুক্রবার নোট রিভিশন + সাপ্তাহিক এক্সাম।
             </p>
           </div>
           <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-600 text-white">
@@ -200,7 +203,7 @@ export default function SyllabusTracker({ progressMap, onUpdateStatus }) {
             </select>
           </label>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bn">
-            লেকচার সংখ্যা আনুমানিক (বইয়ের অধ্যায়ের আকার অনুযায়ী) — নিজের গতিতে মিলিয়ে নাও।
+            ক্লাস সংখ্যা Hulkenstein Master Plan Routine (PDF) থেকে; ★ = বোর্ডে অধ্যায়ের গুরুত্ব (CQ/MCQ বিশ্লেষণ)।
           </p>
         </div>
       </section>
@@ -247,7 +250,9 @@ export default function SyllabusTracker({ progressMap, onUpdateStatus }) {
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 font-bn">
                     অধ্যায় {t.current.chapter.no}: {t.current.chapter.title}
                     <span className="block mt-0.5 text-blue-700 dark:text-blue-300 font-semibold">
-                      আজকের কোটা: ~{dailyQuota(t.current.chapter)}টি লেকচার/টপিক
+                      {isFriday
+                        ? 'শুক্রবার: নোট রিভিশন + Suggestion-এর গুরুত্বপূর্ণ প্রশ্ন + সাপ্তাহিক এক্সাম'
+                        : `আজকের কোটা: ~${dailyQuota(t.current.chapter)}টি ক্লাস/টপিক`}
                     </span>
                   </p>
                 )}
@@ -307,7 +312,7 @@ export default function SyllabusTracker({ progressMap, onUpdateStatus }) {
             <h3 className="text-lg font-bold font-bn text-slate-900 dark:text-white">{subject.name}</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">{subject.enName}</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 font-bn mt-1">
-              মোট ~{subjectPlan.totalLectures} লেকচার · {subjectPlan.totalDays} স্টাডি-দিন · প্ল্যান অনুযায়ী শেষ {formatDateBn(subjectPlan.finishKey)}
+              মোট {subjectPlan.totalClasses}টি ক্লাস ({subjectPlan.totalLectures} লেকচার + {subject.chapters.reduce((a, c) => a + (c.solving || 0), 0)} সলভিং) · {subjectPlan.totalDays} স্টাডি-দিন · প্ল্যান অনুযায়ী শেষ {formatDateBn(subjectPlan.finishKey)}
               {subjectPlanLate && (
                 <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/40 px-2 py-0.5 text-[10px] font-bold">
                   <AlertTriangle className="h-3 w-3" />
@@ -350,8 +355,9 @@ export default function SyllabusTracker({ progressMap, onUpdateStatus }) {
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{ch.en}</p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 font-bn mt-1.5 leading-relaxed">
+                    <span className="text-amber-500" title="বোর্ডে অধ্যায়ের গুরুত্ব">{'★'.repeat(ch.priority || 1)}</span>{' '}
                     <Target className="inline h-3 w-3 mr-1 text-blue-600 dark:text-blue-400" />
-                    লক্ষ্য: {ch.days} দিনে শেষ · মোট ~{ch.lectures} লেকচার · দিনে ~{dailyQuota(ch)}টি · শেষ {formatDateBn(row.planEndKey)}
+                    লক্ষ্য: {ch.days} দিনে শেষ · {chapterClasses(ch)}টি ক্লাস ({ch.lectures} লেকচার{ch.solving ? ` + ${ch.solving} সলভিং` : ''}) · দিনে ~{dailyQuota(ch)}টি · শেষ {formatDateBn(row.planEndKey)}
                     {behindDays > 0 && (
                       <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/40 px-1.5 py-px text-[10px] font-bold">
                         <AlertTriangle className="h-3 w-3" />

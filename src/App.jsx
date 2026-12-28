@@ -40,6 +40,7 @@ import {
   dailyQuota,
   daysBetween,
   getTodayTargets,
+  isFridayKey,
   loadPlanSettings,
 } from './lib/studyPlan'
 import SyllabusTracker from './components/SyllabusTracker'
@@ -615,7 +616,9 @@ export default function App() {
                       আজকের টার্গেট প্ল্যান
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      অধ্যায় অনুযায়ী আজকের লক্ষ্য — পিছিয়ে থাকলে আগে সেগুলো ধরো
+                      {isFridayKey(todayKeyNow)
+                        ? 'শুক্রবার — নোট রিভিশন + Suggestion-এর গুরুত্বপূর্ণ প্রশ্ন + সাপ্তাহিক এক্সামের দিন'
+                        : 'অধ্যায় অনুযায়ী আজকের লক্ষ্য — পিছিয়ে থাকলে আগে সেগুলো ধরো'}
                     </p>
                   </div>
                   <span className="rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white">
@@ -638,7 +641,7 @@ export default function App() {
                             {subject.name} — অধ্যায় {target.current.chapter.no}: {target.current.chapter.title}
                           </p>
                           <p className="text-xs text-slate-500 dark:text-slate-400">
-                            আজকের কোটা: ~{dailyQuota(target.current.chapter)}টি লেকচার/টপিক
+                            আজকের কোটা: ~{dailyQuota(target.current.chapter)}টি ক্লাস/টপিক
                           </p>
                         </div>
                         {target.status === 'behind' ? (

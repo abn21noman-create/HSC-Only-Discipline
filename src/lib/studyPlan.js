@@ -58,11 +58,22 @@ export function getCurrentPhase(todayKey = getTodayKey()) {
   return 3
 }
 
-// Lectures to cover per study-day for a chapter (at least 1).
+// Total course classes for a chapter (Basic lectures + Math Solving classes).
+export function chapterClasses(chapter) {
+  return (Number(chapter?.lectures) || 0) + (Number(chapter?.solving) || 0)
+}
+
+// Classes to cover per study-day for a chapter (at least 1).
 export function dailyQuota(chapter) {
-  const lectures = Number(chapter?.lectures) || 0
   const days = Number(chapter?.days) || 1
-  return Math.max(1, Math.ceil(lectures / days))
+  return Math.max(1, Math.ceil(chapterClasses(chapter) / days))
+}
+
+// Master Plan rhythm: Friday is revision + weekly exam day (no new classes).
+export function isFridayKey(key) {
+  if (!isValidKey(key)) return false
+  const [, y, mo, d] = KEY_RE.exec(key)
+  return new Date(Number(y), Number(mo) - 1, Number(d)).getDay() === 5
 }
 
 function clampDaysPerWeek(value) {
@@ -84,9 +95,11 @@ export function buildSubjectPlan(subject, planStartKey, daysPerWeek = DEFAULT_DA
   const dpw = clampDaysPerWeek(daysPerWeek)
   let cursor = 0 // next unallocated subject study-day (0-based)
   let totalLectures = 0
+  let totalClasses = 0
   const rows = (subject.chapters || []).map((chapter) => {
     const days = Math.max(1, Number(chapter.days) || 1)
     totalLectures += Number(chapter.lectures) || 0
+    totalClasses += chapterClasses(chapter)
     const planStart = addDaysKey(startKey, offsetForStudyDay(cursor, dpw))
     const planEnd = addDaysKey(startKey, offsetForStudyDay(cursor + days - 1, dpw))
     cursor += days
@@ -96,6 +109,7 @@ export function buildSubjectPlan(subject, planStartKey, daysPerWeek = DEFAULT_DA
     rows,
     totalDays: cursor,
     totalLectures,
+    totalClasses,
     finishKey: rows.length ? rows[rows.length - 1].planEndKey : startKey,
   }
 }
