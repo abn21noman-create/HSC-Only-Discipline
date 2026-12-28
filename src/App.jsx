@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import {
   DEFAULT_TASKS,
+  FINAL_DAILY_ROUTINE,
   HSC_SUBJECTS,
   LEADERBOARD_SEED,
 } from './data/syllabus'
@@ -531,9 +532,28 @@ export default function App() {
                   <h2 className="text-xl font-bold text-slate-900 dark:text-white">আজকের রুটিন ও টার্গেট</h2>
                   <p className="text-sm text-slate-500 dark:text-slate-400">সাবজেক্ট অনুযায়ী প্রতিদিনের পড়া ট্র্যাক করুন।</p>
                 </div>
-                <span className="rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-3 py-1 text-xs font-bold text-blue-700 dark:text-blue-300">
-                  {completedTasks}/{tasks.length} ({taskPct}%)
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
+                        id: `r-${Date.now()}-${idx}`,
+                        title: item.title,
+                        subject: item.subject,
+                        durationMin: item.durationMin,
+                        completed: false,
+                      }))
+                      setTasks(routineTasks)
+                      routineTasks.forEach((rt) => syncAddTask(user, rt))
+                    }}
+                    className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition shadow-sm"
+                  >
+                    + ফাইনাল রুটিন লোড করুন (৬.৫ ঘণ্টা)
+                  </button>
+                  <span className="rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-3 py-1 text-xs font-bold text-blue-700 dark:text-blue-300">
+                    {completedTasks}/{tasks.length} ({taskPct}%)
+                  </span>
+                </div>
               </div>
 
               <form onSubmit={handleAddTask} className="grid gap-3 sm:grid-cols-12">
