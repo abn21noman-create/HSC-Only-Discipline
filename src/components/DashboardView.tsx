@@ -113,8 +113,10 @@ export function DashboardView() {
     <AppShell lang={lang} onToggleLang={() => setLang(lang === "bn" ? "en" : "bn")}>
       <div className="space-y-6">
         {/* Hero Banner */}
-        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-950 via-brand-800 to-brand-600 text-white p-6 sm:p-8 shadow-pop">
-          <div className="absolute inset-0 bg-grid-subtle opacity-30 pointer-events-none" />
+        <section className="animate-fade-up relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0f2557] via-brand-700 to-indigo-600 text-white p-6 sm:p-8 lg:p-10 shadow-pop">
+          <div className="absolute inset-0 bg-grid-subtle opacity-25 pointer-events-none" />
+          <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-sky-400/25 blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-indigo-400/20 blur-3xl pointer-events-none" />
           <div className="relative flex flex-col md:flex-row md:items-center md:justify-between gap-6">
             <div className="space-y-3 max-w-2xl">
               <span className="inline-flex items-center gap-2 rounded-full bg-white/15 backdrop-blur-sm border border-white/20 px-3 py-1 text-xs font-semibold">
@@ -323,7 +325,7 @@ export function DashboardView() {
               return (
                 <div
                   key={subject.id}
-                  className="group rounded-2xl bg-white border border-ink-100 p-5 shadow-card hover:shadow-pop hover:border-brand-200 transition-all"
+                  className="group rounded-2xl glass-card border border-white/80 p-5 shadow-card hover:shadow-pop hover:-translate-y-1 hover:border-brand-200 transition-all duration-200"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div

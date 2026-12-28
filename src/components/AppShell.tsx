@@ -80,8 +80,8 @@ export function AppShell({
           mobileOpen ? "translate-x-0 shadow-pop" : "-translate-x-full"
         }`}
       >
-        <div className="h-16 px-5 flex items-center gap-3 border-b border-ink-100">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-600 to-brand-800 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+        <div className="h-16 px-5 flex items-center gap-3 border-b border-ink-100/80">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 via-brand-600 to-indigo-700 text-white flex items-center justify-center font-extrabold text-xs shadow-md shadow-brand-600/25 ring-2 ring-brand-100">
             H28
           </div>
           <div className="min-w-0">
@@ -90,7 +90,7 @@ export function AppShell({
           </div>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+        <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto">
           {navItems.map((item) => {
             const isActive = activeNav === item.key;
             return (
@@ -98,21 +98,25 @@ export function AppShell({
                 key={item.key}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 ${
                   isActive
-                    ? "bg-brand-50 text-brand-700"
-                    : "text-ink-600 hover:bg-ink-50 hover:text-ink-950"
+                    ? "bg-gradient-to-r from-brand-600 to-brand-500 text-white shadow-md shadow-brand-600/20"
+                    : "text-ink-600 hover:bg-brand-50/60 hover:text-brand-700"
                 }`}
               >
                 <NavIcon
                   name={item.icon}
-                  className={`w-[18px] h-[18px] shrink-0 ${
-                    isActive ? "text-brand-600" : "text-ink-400"
+                  className={`w-[18px] h-[18px] shrink-0 transition-transform ${
+                    isActive ? "text-white scale-105" : "text-ink-400"
                   }`}
                 />
                 <span className="truncate">{t.nav[item.key]}</span>
                 {item.key === "live" && (
-                  <span className="ml-auto inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  <span
+                    className={`ml-auto inline-flex h-2 w-2 rounded-full ${
+                      isActive ? "bg-emerald-300 animate-pulse" : "bg-emerald-500"
+                    }`}
+                  />
                 )}
               </Link>
             );
@@ -186,10 +190,10 @@ export function AppShell({
         </footer>
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Floating Mobile Glass Dock */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-white/95 backdrop-blur-md border-t border-ink-200 px-2 py-1.5 flex items-center justify-around shadow-[0_-4px_20px_-8px_rgba(16,24,40,0.12)]"
+        className="fixed bottom-3 inset-x-3 z-30 lg:hidden glass-card border border-white/80 rounded-2xl px-2 py-1.5 flex items-center justify-around shadow-[0_12px_32px_-8px_rgba(20,40,87,0.22)]"
       >
         {navItems.map((item) => {
           const isActive = activeNav === item.key;
@@ -197,11 +201,13 @@ export function AppShell({
             <Link
               key={item.key}
               href={item.href}
-              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl min-w-[68px] transition-colors ${
-                isActive ? "text-brand-700 bg-brand-50" : "text-ink-500"
+              className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1.5 rounded-xl min-w-[68px] transition-all duration-200 ${
+                isActive
+                  ? "text-white bg-gradient-to-br from-brand-600 to-indigo-600 shadow-sm"
+                  : "text-ink-500 hover:text-brand-700"
               }`}
             >
-              <NavIcon name={item.icon} className="w-5 h-5" />
+              <NavIcon name={item.icon} className="w-[18px] h-[18px]" />
               <span className="text-[10px] font-semibold truncate max-w-[72px]">
                 {t.nav[item.key]}
               </span>
