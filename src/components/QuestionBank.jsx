@@ -339,7 +339,7 @@ export default function QuestionBank() {
 
         {type === 'mcq' ? (
           filteredMcqs.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-8">এখনও কোনো MCQ যোগ করা হয়নি।</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 text-center py-8">এখনও কোনো MCQ যোগ করা হয়নি।</p>
           ) : (
             <div className="space-y-3">
               {filteredMcqs.map((m, idx) => (
@@ -385,7 +385,7 @@ export default function QuestionBank() {
             </div>
           )
         ) : filteredCqs.length === 0 ? (
-          <p className="text-sm text-slate-500 text-center py-8">এখনও কোনো CQ যোগ করা হয়নি।</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 text-center py-8">এখনও কোনো CQ যোগ করা হয়নি।</p>
         ) : (
           <div className="space-y-3">
             {filteredCqs.map((c, idx) => (

@@ -704,7 +704,7 @@ export default function App() {
                         className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition ${
                           t.completed
                             ? 'border-blue-200 dark:border-blue-500/30 bg-blue-50/50 dark:bg-blue-500/10'
-                            : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950/60 hover:border-blue-300 dark:hover:border-blue-500/50'
+                            : 'border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-800/60 hover:border-blue-300 dark:hover:border-blue-500/50'
                         }`}
                       >
                         <button
@@ -714,17 +714,17 @@ export default function App() {
                           {t.completed ? (
                             <CheckCircle2 className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0" />
                           ) : (
-                            <Circle className="h-5 w-5 text-slate-300 dark:text-slate-600 shrink-0" />
+                            <Circle className="h-5 w-5 text-slate-300 dark:text-slate-400 shrink-0" />
                           )}
                           <div className="min-w-0">
                             <p
-                              className={`text-sm font-medium truncate ${
-                                t.completed ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-800 dark:text-slate-100'
+                              className={`text-[15px] font-bold leading-snug break-words ${
+                                t.completed ? 'line-through text-slate-400 dark:text-slate-400' : 'text-slate-800 dark:text-white'
                               }`}
                             >
                               {t.title}
                             </p>
-                            <p className="text-[11px] text-slate-400 dark:text-slate-500">{t.subject}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-300">{t.subject}</p>
                           </div>
                         </button>
                         <button
@@ -838,7 +838,7 @@ export default function App() {
                     className={`flex items-center justify-between gap-3 rounded-xl border p-4 transition ${
                       t.completed
                         ? 'border-blue-200 dark:border-blue-500/30 bg-blue-50/50 dark:bg-blue-500/10'
-                        : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60'
+                        : 'border-slate-200 dark:border-slate-700/70 bg-white dark:bg-slate-800/60'
                     }`}
                   >
                     <button
@@ -848,14 +848,14 @@ export default function App() {
                       {t.completed ? (
                         <CheckCircle2 className="h-5 w-5 text-blue-600 dark:text-blue-400 shrink-0" />
                       ) : (
-                        <Circle className="h-5 w-5 text-slate-300 dark:text-slate-600 shrink-0" />
+                        <Circle className="h-5 w-5 text-slate-300 dark:text-slate-400 shrink-0" />
                       )}
                       <div className="min-w-0">
-                        <p className={`text-sm font-semibold truncate ${t.completed ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-slate-100'}`}>
+                        <p className={`text-[15px] font-bold leading-snug break-words ${t.completed ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-slate-100'}`}>
                           {t.title}
                         </p>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <p className="text-xs text-slate-500 dark:text-slate-400">{t.subject}</p>
+                          <p className="text-xs font-medium text-slate-500 dark:text-slate-300">{t.subject}</p>
                           {t.missed && !t.completed && (
                             <span className="rounded-full bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
                               মিস হওয়া / বাকি

@@ -248,7 +248,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
                 >
                   <div>
                     <p className="text-sm font-semibold font-bn text-slate-900 dark:text-slate-100">{s.subject}</p>
-                    <p className="text-xs text-slate-500">{s.mode}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{s.mode}</p>
                   </div>
                   <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">+{s.minutes} min</span>
                 </div>
