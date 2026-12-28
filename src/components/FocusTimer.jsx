@@ -60,20 +60,24 @@ export default function FocusTimer({ sessions, onAddSession }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-5">
-      <div className="lg:col-span-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 backdrop-blur">
+      <div className="lg:col-span-3 rounded-2xl border border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/70 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div>
-            <h2 className="text-xl font-bold font-bn text-white flex items-center gap-2">
-              <Timer className="h-5 w-5 text-emerald-400" />
+            <h2 className="text-xl font-bold font-bn text-slate-900 dark:text-white flex items-center gap-2">
+              <Timer className="h-5 w-5 text-blue-600 dark:text-blue-400" />
               ফোকাস টাইমার (Distraction-Free)
             </h2>
-            <p className="text-sm text-slate-400 font-bn">পড়ার সময় ফোন দূরে রাখো, শুধু টাইমার শেষ হওয়া পর্যন্ত ফোকাস করো।</p>
+            <p className="text-sm text-slate-600 dark:text-slate-400 font-bn">
+              পড়ার সময় ফোন দূরে রাখো, শুধু টাইমার শেষ হওয়া পর্যন্ত ফোকাস করো।
+            </p>
           </div>
-          <div className="flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+          <div className="flex rounded-xl bg-white dark:bg-slate-950 p-1 border border-slate-200 dark:border-slate-800">
             <button
               onClick={() => setIsBreak(false)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                !isBreak ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                !isBreak
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
               Focus
@@ -81,7 +85,9 @@ export default function FocusTimer({ sessions, onAddSession }) {
             <button
               onClick={() => setIsBreak(true)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                isBreak ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                isBreak
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
               Break
@@ -96,8 +102,8 @@ export default function FocusTimer({ sessions, onAddSession }) {
               onClick={() => setModeId(m.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
                 modeId === m.id
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                  ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
+                  : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
               {m.label}
@@ -113,7 +119,8 @@ export default function FocusTimer({ sessions, onAddSession }) {
                 cy="120"
                 r={radius}
                 fill="none"
-                stroke="rgba(51, 65, 85, 0.45)"
+                stroke="currentColor"
+                className="text-slate-200 dark:text-slate-800"
                 strokeWidth="12"
               />
               <circle
@@ -121,7 +128,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
                 cy="120"
                 r={radius}
                 fill="none"
-                stroke={isBreak ? '#38bdf8' : '#10b981'}
+                stroke={isBreak ? '#10b981' : '#2563eb'}
                 strokeWidth="12"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
@@ -130,24 +137,24 @@ export default function FocusTimer({ sessions, onAddSession }) {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-xs uppercase tracking-widest text-slate-400 mb-1">
+              <span className="text-xs uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1">
                 {isBreak ? 'Short Break' : 'Deep Study'}
               </span>
-              <span className="text-5xl font-extrabold tabular-nums tracking-tight text-white">
+              <span className="text-5xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white">
                 {mins}:{secs}
               </span>
-              <span className="text-xs text-emerald-400 font-bn mt-2 max-w-[160px] truncate">
+              <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold font-bn mt-2 max-w-[160px] truncate">
                 {selectedSubject}
               </span>
             </div>
           </div>
 
           <div className="mt-6 w-full max-w-xs">
-            <label className="block text-xs text-slate-400 mb-1.5 font-bn">কোন সাবজেক্ট পড়ছো?</label>
+            <label className="block text-xs text-slate-600 dark:text-slate-400 mb-1.5 font-bn">কোন সাবজেক্ট পড়ছো?</label>
             <select
               value={selectedSubject}
               onChange={(e) => setSelectedSubject(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 focus:outline-none font-bn"
+              className="w-full rounded-xl border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none font-bn"
             >
               {HSC_SUBJECTS.map((s) => (
                 <option key={s.id} value={s.name}>
@@ -157,10 +164,10 @@ export default function FocusTimer({ sessions, onAddSession }) {
             </select>
           </div>
 
-          <div className="mt-6 flex items-center gap-3">
+          <div className="mt-6 flex flex-wrap justify-center items-center gap-3">
             <button
               onClick={() => setRunning((r) => !r)}
-              className="flex items-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400 transition shadow-lg shadow-emerald-500/20"
+              className="flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 transition shadow-sm"
             >
               {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               {running ? 'Pause' : 'Start Focus'}
@@ -170,7 +177,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
                 setRunning(false)
                 setSecondsLeft(totalSeconds)
               }}
-              className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm font-semibold text-slate-300 hover:text-white hover:border-slate-500 transition"
+              className="flex items-center gap-2 rounded-xl border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-950 px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900 transition"
             >
               <RotateCcw className="h-4 w-4" />
               Reset
@@ -185,7 +192,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
                   completedAt: new Date().toISOString(),
                 })
               }}
-              className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition"
+              className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition"
             >
               <CheckCircle2 className="h-4 w-4" />
               Log +{activeMode.focusMin}m
@@ -194,13 +201,13 @@ export default function FocusTimer({ sessions, onAddSession }) {
         </div>
       </div>
 
-      <div className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 backdrop-blur flex flex-col">
+      <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/70 p-6 flex flex-col">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-bold font-bn text-white flex items-center gap-2">
-            <Flame className="h-4 w-4 text-amber-400" />
+          <h3 className="text-base font-bold font-bn text-slate-900 dark:text-white flex items-center gap-2">
+            <Flame className="h-4 w-4 text-amber-500" />
             আজকের সেশন লগ
           </h3>
-          <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+          <span className="rounded-full bg-blue-50 border border-blue-200 dark:bg-blue-500/15 dark:border-blue-500/30 px-2.5 py-0.5 text-xs font-semibold text-blue-700 dark:text-blue-300">
             মোট {Math.floor(todayMinutes / 60)}h {todayMinutes % 60}m
           </span>
         </div>
@@ -217,13 +224,13 @@ export default function FocusTimer({ sessions, onAddSession }) {
               .map((s) => (
                 <div
                   key={s.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5"
+                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/70 px-3.5 py-2.5"
                 >
                   <div>
-                    <p className="text-sm font-semibold font-bn text-slate-100">{s.subject}</p>
+                    <p className="text-sm font-semibold font-bn text-slate-900 dark:text-slate-100">{s.subject}</p>
                     <p className="text-xs text-slate-500">{s.mode}</p>
                   </div>
-                  <span className="text-sm font-bold text-emerald-400">+{s.minutes} min</span>
+                  <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">+{s.minutes} min</span>
                 </div>
               ))
           )}
