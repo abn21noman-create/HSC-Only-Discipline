@@ -16,6 +16,7 @@ import {
   X,
   Sun,
   Moon,
+  Clock,
 } from 'lucide-react'
 import {
   DEFAULT_TASKS,
@@ -38,12 +39,15 @@ import SyllabusTracker from './components/SyllabusTracker'
 import CommitmentMode from './components/CommitmentMode'
 import LiveExamRoom from './components/LiveExamRoom'
 import AuthModal from './components/AuthModal'
+import DailyRoutine from './components/DailyRoutine'
 
 const STORAGE_KEY = 'hsc2028_only_discipline_v1'
+const getTodayKey = () => new Date().toISOString().slice(0, 10)
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ড্যাশবোর্ড', en: 'Dashboard', icon: LayoutGrid },
-  { id: 'tasks', label: 'আজকের রুটিন', en: 'Daily Routine', icon: Calendar },
+  { id: 'routine', label: 'ডেইলি রুটিন', en: 'Daily Routine', icon: Clock },
+  { id: 'tasks', label: 'আজকের পড়া', en: "Today's Study", icon: Calendar },
   { id: 'syllabus', label: 'বিষয় ও অধ্যায়', en: 'Subjects & Chapters', icon: BookOpen },
   { id: 'live', label: 'লাইভ এক্সাম রুম', en: 'Live Exam Room', icon: Radio, live: true },
   { id: 'focus', label: 'ফোকাস টাইমার', en: 'Focus Timer', icon: Timer },
@@ -120,7 +124,19 @@ export default function App() {
     }
   }, [user])
 
-  const [tasks, setTasks] = useState(saved?.tasks ?? DEFAULT_TASKS)
+  const [tasks, setTasks] = useState(() => {
+    const today = getTodayKey()
+    const rawTasks = saved?.tasks ?? DEFAULT_TASKS
+    return rawTasks
+      .filter((t) => !t.completed || !t.taskDate || t.taskDate === today)
+      .map((t) => {
+        if (!t.taskDate) return { ...t, taskDate: today, missed: Boolean(t.missed) }
+        if (t.taskDate < today && !t.completed) {
+          return { ...t, missed: true }
+        }
+        return t
+      })
+  })
   const [syllabusProgress, setSyllabusProgress] = useState(
     saved?.syllabusProgress ?? {
       'phy1-1': 'completed',
@@ -190,6 +206,8 @@ export default function App() {
       subject: newTaskSubject,
       durationMin: 45,
       completed: false,
+      taskDate: getTodayKey(),
+      missed: false,
     }
     setTasks((prev) => [newTask, ...prev])
     setNewTaskTitle('')
@@ -525,25 +543,63 @@ export default function App() {
             </div>
           )}
 
+          {activeTab === 'routine' && (
+            <DailyRoutine
+              onCopyToToday={() => {
+                const today = getTodayKey()
+                const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
+                  id: `r-${Date.now()}-${idx}`,
+                  title: item.title,
+                  subject: item.subject,
+                  durationMin: item.durationMin,
+                  completed: false,
+                  taskDate: today,
+                  missed: false,
+                }))
+                setTasks((prev) => {
+                  const carryOver = prev.filter((t) => !t.completed && t.missed)
+                  return [...carryOver, ...routineTasks]
+                })
+                routineTasks.forEach((rt) => syncAddTask(user, rt))
+                setActiveTab('tasks')
+              }}
+            />
+          )}
+
           {activeTab === 'tasks' && (
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">আজকের রুটিন ও টার্গেট</h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">সাবজেক্ট অনুযায়ী প্রতিদিনের পড়া ট্র্যাক করুন।</p>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">আজকের পড়া</h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    শুধু আজকের পড়া ও আগের দিনের মিস হওয়া বাকি টপিকগুলো এখানে থাকবে।
+                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => setActiveTab('routine')}
+                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+                  >
+                    ডেইলি রুটিন দেখুন
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
+                      const today = getTodayKey()
                       const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
                         id: `r-${Date.now()}-${idx}`,
                         title: item.title,
                         subject: item.subject,
                         durationMin: item.durationMin,
                         completed: false,
+                        taskDate: today,
+                        missed: false,
                       }))
-                      setTasks(routineTasks)
+                      setTasks((prev) => {
+                        const carryOver = prev.filter((t) => !t.completed && t.missed)
+                        return [...carryOver, ...routineTasks]
+                      })
                       routineTasks.forEach((rt) => syncAddTask(user, rt))
                     }}
                     className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition shadow-sm"
@@ -607,7 +663,14 @@ export default function App() {
                         <p className={`text-sm font-semibold truncate ${t.completed ? 'line-through text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-slate-100'}`}>
                           {t.title}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{t.subject}</p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <p className="text-xs text-slate-500 dark:text-slate-400">{t.subject}</p>
+                          {t.missed && !t.completed && (
+                            <span className="rounded-full bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                              মিস হওয়া / বাকি
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </button>
                     <button
