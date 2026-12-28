@@ -235,10 +235,22 @@ export default function LiveExamRoom() {
 
     setLeaderboard((prev) => {
       const filtered = prev.filter((r) => r.id !== entry.id)
-      return [...filtered, entry].sort((a, b) => {
+      const nextBoard = [...filtered, entry].sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score
         return a.timeSec - b.timeSec
       })
+      // Save/update this room's leaderboard in history so it can be viewed later
+      setExamHistory((hist) => {
+        const record = {
+          roomCode: activeRoom,
+          subject,
+          date: new Date().toLocaleDateString('bn-BD'),
+          leaderboard: nextBoard,
+        }
+        const rest = hist.filter((h) => h.roomCode !== activeRoom)
+        return [record, ...rest].slice(0, 10)
+      })
+      return nextBoard
     })
 
     channelRef.current?.send({
@@ -406,7 +418,61 @@ export default function LiveExamRoom() {
           </div>
         )}
 
-        {/* LOBBY: Waiting Room */}
+        {/* Saved Past Exam Leaderboards (viewable anytime after exams) */}
+        {phase === 'idle' && examHistory.length > 0 && (
+          <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Trophy className="h-5 w-5 text-amber-500" />
+              সংরক্ষিত লাইভ এক্সাম লিডারবোর্ড (পরে দেখার জন্য)
+            </h3>
+            <div className="grid gap-4 md:grid-cols-2">
+              {examHistory.map((item) => (
+                <div
+                  key={item.roomCode}
+                  className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4"
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <span className="text-xs font-bold text-blue-700 dark:text-blue-400">
+                        রুম: {item.roomCode}
+                      </span>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{item.subject}</p>
+                    </div>
+                    <span className="text-[11px] text-slate-400">{item.date}</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {item.leaderboard.slice(0, 5).map((row, idx) => (
+                      <div
+                        key={row.id}
+                        className="flex items-center justify-between rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-3 py-1.5 text-xs"
+                      >
+                        <span className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
+                          <span
+                            className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                              idx === 0
+                                ? 'bg-amber-400 text-slate-950'
+                                : idx === 1
+                                ? 'bg-slate-300 text-slate-900'
+                                : idx === 2
+                                ? 'bg-orange-400 text-slate-950'
+                                : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                          {row.name}
+                        </span>
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                          {row.score}/{row.total} • {row.timeSec}s
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {phase === 'lobby' && (
           <div className="mt-6 grid gap-5 lg:grid-cols-3">
             <div className="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5">
