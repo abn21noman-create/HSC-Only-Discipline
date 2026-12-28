@@ -60,6 +60,12 @@ export default function LiveExamRoom() {
   const [subject, setSubject] = useState(HSC_SUBJECTS[0].name)
   const [durationMin, setDurationMin] = useState(5)
 
+  // Room phase: 'idle' | 'lobby' | 'exam' | 'result'
+  const [phase, setPhase] = useState('idle')
+  const [activeRoom, setActiveRoom] = useState(null)
+  const [isHost, setIsHost] = useState(false)
+  const [copied, setCopied] = useState(false)
+
   // Custom Question Bank folders (loaded from localStorage)
   const customMcqs = useMemo(() => {
     try {
@@ -86,12 +92,6 @@ export default function LiveExamRoom() {
     selectedFolder === 'demo' ? SAMPLE_QUESTIONS : folderMap[selectedFolder] || SAMPLE_QUESTIONS
   const [questionCount, setQuestionCount] = useState(5)
   const [examQuestions, setExamQuestions] = useState(SAMPLE_QUESTIONS)
-
-  // Room phase: 'idle' | 'lobby' | 'exam' | 'result'
-  const [phase, setPhase] = useState('idle')
-  const [activeRoom, setActiveRoom] = useState(null)
-  const [isHost, setIsHost] = useState(false)
-  const [copied, setCopied] = useState(false)
 
   // Realtime state
   const [participants, setParticipants] = useState([])
