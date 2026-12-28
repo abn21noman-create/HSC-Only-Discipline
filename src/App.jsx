@@ -1,0 +1,597 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  LayoutGrid,
+  Calendar,
+  BookOpen,
+  Radio,
+  Timer,
+  ShieldCheck,
+  Trophy,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  Circle,
+  Globe,
+  Menu,
+  X,
+} from 'lucide-react'
+import {
+  DEFAULT_TASKS,
+  HSC_SUBJECTS,
+  LEADERBOARD_SEED,
+} from './data/syllabus'
+import { isSupabaseConfigured } from './lib/supabase'
+import FocusTimer from './components/FocusTimer'
+import SyllabusTracker from './components/SyllabusTracker'
+import CommitmentMode from './components/CommitmentMode'
+import LiveExamRoom from './components/LiveExamRoom'
+
+const STORAGE_KEY = 'hsc2028_only_discipline_v1'
+
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'ড্যাশবোর্ড', en: 'Dashboard', icon: LayoutGrid },
+  { id: 'tasks', label: 'আজকের রুটিন', en: 'Daily Routine', icon: Calendar },
+  { id: 'syllabus', label: 'বিষয় ও অধ্যায়', en: 'Subjects & Chapters', icon: BookOpen },
+  { id: 'live', label: 'লাইভ এক্সাম রুম', en: 'Live Exam Room', icon: Radio, live: true },
+  { id: 'focus', label: 'ফোকাস টাইমার', en: 'Focus Timer', icon: Timer },
+  { id: 'commitment', label: 'কমিটমেন্ট মোড', en: 'Commitment Mode', icon: ShieldCheck },
+  { id: 'leaderboard', label: 'লিডারবোর্ড', en: 'Leaderboard', icon: Trophy },
+]
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+export default function App() {
+  const saved = useMemo(() => loadState(), [])
+  const [activeTab, setActiveTab] = useState('dashboard')
+  const [lang, setLang] = useState('bn')
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const [tasks, setTasks] = useState(saved?.tasks ?? DEFAULT_TASKS)
+  const [syllabusProgress, setSyllabusProgress] = useState(
+    saved?.syllabusProgress ?? {
+      'phy1-1': 'completed',
+      'phy1-2': 'in_progress',
+      'chem1-2': 'in_progress',
+      'math1-1': 'completed',
+      'ict-3': 'revision',
+    }
+  )
+  const [sessions, setSessions] = useState(
+    saved?.sessions ?? [
+      {
+        id: 'seed-1',
+        subject: 'পদার্থবিজ্ঞান ১ম পত্র',
+        minutes: 50,
+        mode: 'Deep Focus (50/10)',
+        completedAt: new Date().toISOString(),
+      },
+    ]
+  )
+  const [checkedRules, setCheckedRules] = useState(saved?.checkedRules ?? ['r1', 'r4'])
+  const [pledgeSigned, setPledgeSigned] = useState(saved?.pledgeSigned ?? false)
+  const [reflection, setReflection] = useState(saved?.reflection ?? '')
+  const [streak] = useState(saved?.streak ?? 0)
+
+  const [newTaskTitle, setNewTaskTitle] = useState('')
+  const [newTaskSubject, setNewTaskSubject] = useState(HSC_SUBJECTS[0].name)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          tasks,
+          syllabusProgress,
+          sessions,
+          checkedRules,
+          pledgeSigned,
+          reflection,
+          streak,
+        })
+      )
+    } catch {
+      // ignore storage errors
+    }
+  }, [tasks, syllabusProgress, sessions, checkedRules, pledgeSigned, reflection, streak])
+
+  const totalChapters = useMemo(
+    () => HSC_SUBJECTS.reduce((acc, s) => acc + s.chapters.length, 0),
+    []
+  )
+  const completedTasks = tasks.filter((t) => t.completed).length
+  const taskPct = tasks.length ? Math.round((completedTasks / tasks.length) * 100) : 0
+  const totalFocusMinutes = sessions.reduce((acc, s) => acc + s.minutes, 0)
+  const disciplineScore = Math.min(
+    100,
+    Math.round((taskPct * 0.4) + (checkedRules.length / 5) * 40 + (pledgeSigned ? 20 : 0))
+  )
+
+  const handleAddTask = (e) => {
+    e.preventDefault()
+    if (!newTaskTitle.trim()) return
+    setTasks((prev) => [
+      {
+        id: `t-${Date.now()}`,
+        title: newTaskTitle.trim(),
+        subject: newTaskSubject,
+        durationMin: 45,
+        completed: false,
+      },
+      ...prev,
+    ])
+    setNewTaskTitle('')
+  }
+
+  const toggleTask = (id) => {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)))
+  }
+
+  const deleteTask = (id) => {
+    setTasks((prev) => prev.filter((t) => t.id !== id))
+  }
+
+  const updateChapterStatus = (chapterId, status) => {
+    setSyllabusProgress((prev) => ({ ...prev, [chapterId]: status }))
+  }
+
+  const toggleRule = (ruleId) => {
+    setCheckedRules((prev) =>
+      prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId]
+    )
+  }
+
+  const switchTab = (id) => {
+    setActiveTab(id)
+    setMobileMenuOpen(false)
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Left Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200/90 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-blue-700 text-white flex items-center justify-center font-extrabold text-sm shadow-sm">
+              H28
+            </div>
+            <div>
+              <h1 className="text-base font-bold text-slate-900 leading-tight">HSC ডিসিপ্লিন</h1>
+              <p className="text-[11px] text-slate-500">শুধুমাত্র বিজ্ঞান · ২০২৮</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 p-3 space-y-1">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon
+            const active = activeTab === item.id
+            return (
+              <button
+                key={item.id}
+                onClick={() => switchTab(item.id)}
+                className={`w-full flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm transition ${
+                  active
+                    ? 'bg-blue-50 text-blue-700 font-semibold'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon className={`h-4 w-4 ${active ? 'text-blue-600' : 'text-slate-400'}`} />
+                  {lang === 'bn' ? item.label : item.en}
+                </span>
+                {item.live && <span className="h-2 w-2 rounded-full bg-emerald-500" />}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-slate-100">
+          <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-[11px] text-slate-500">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-700 mb-0.5">
+              <span className={`h-2 w-2 rounded-full ${isSupabaseConfigured ? 'bg-emerald-500' : 'bg-blue-500'}`} />
+              {isSupabaseConfigured ? 'Supabase সংযুক্ত' : 'Local Mode চালু'}
+            </div>
+            HSC 2028 Science Group
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Column */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur border-b border-slate-200/90 px-4 sm:px-8 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <span className="inline-flex items-center gap-2 rounded-full bg-blue-50 border border-blue-100 px-3.5 py-1 text-xs font-semibold text-blue-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
+              HSC 2028 · Science
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setLang((l) => (l === 'bn' ? 'en' : 'bn'))}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+            >
+              <Globe className="h-3.5 w-3.5 text-slate-500" />
+              {lang === 'bn' ? 'EN' : 'বাং'}
+            </button>
+            <div className="h-9 w-9 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center justify-center shadow-sm">
+              S
+            </div>
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto">
+          {activeTab === 'dashboard' && (
+            <div className="space-y-6">
+              {/* Hero Banner */}
+              <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0f296b] via-[#1346b8] to-[#1d63ed] p-6 sm:p-10 text-white shadow-lg shadow-blue-900/15">
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+                  <div>
+                    <span className="inline-flex items-center gap-2 rounded-full bg-white/15 backdrop-blur px-3.5 py-1 text-xs font-semibold text-white mb-4">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                      HSC 2028 · Science
+                    </span>
+                    <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
+                      {lang === 'bn'
+                        ? 'স্বাগতম, বিজ্ঞান বিভাগের শিক্ষার্থী'
+                        : 'Welcome, Science Student'}
+                    </h2>
+                    <p className="mt-2.5 text-sm sm:text-base text-blue-100 max-w-xl">
+                      প্রতিদিনের শৃঙ্খলাই HSC 2028-এ সেরা ফলাফলের চাবিকাঠি।
+                    </p>
+                    <div className="mt-6 flex flex-wrap gap-3">
+                      <button
+                        onClick={() => setActiveTab('tasks')}
+                        className="rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-blue-700 hover:bg-blue-50 transition shadow-sm"
+                      >
+                        আজকের প্ল্যান দেখুন
+                      </button>
+                      <button
+                        onClick={() => setActiveTab('live')}
+                        className="inline-flex items-center gap-2 rounded-xl bg-white/15 border border-white/25 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/25 transition"
+                      >
+                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                        লাইভ রুমে যোগ দিন
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 rounded-2xl border border-white/20 bg-white/10 backdrop-blur px-7 py-5 text-center">
+                    <p className="text-xs text-blue-100 mb-1">টার্গেট</p>
+                    <p className="text-3xl font-extrabold tracking-tight">HSC 2028</p>
+                    <p className="text-xs text-blue-100 mt-1">পূর্ণ সিলেবাস · ১৩০০ নম্বর</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4 Stat Cards */}
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                  <p className="text-xs text-slate-500 mb-1">স্টাডি স্ট্রিক</p>
+                  <p className="text-3xl font-extrabold text-slate-900">{streak} দিন</p>
+                  <p className="mt-2 text-xs font-semibold text-emerald-600">আজ শুরু করুন</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                  <p className="text-xs text-slate-500 mb-1">আজকের টাস্ক</p>
+                  <div className="flex items-baseline gap-2">
+                    <p className="text-3xl font-extrabold text-slate-900">
+                      {completedTasks}/{tasks.length}
+                    </p>
+                    <span className="text-xs font-bold text-blue-600">{taskPct}%</span>
+                  </div>
+                  <div className="mt-3 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                      style={{ width: `${taskPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                  <p className="text-xs text-slate-500 mb-1">বিজ্ঞান বিষয়</p>
+                  <p className="text-3xl font-extrabold text-slate-900">{HSC_SUBJECTS.length}</p>
+                  <p className="mt-2 text-xs text-slate-500">{totalChapters}টি অধ্যায় · পূর্ণ সিলেবাস</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                  <p className="text-xs text-slate-500 mb-1">লাইভ রুম</p>
+                  <p className="text-2xl font-extrabold text-emerald-600 flex items-center gap-2 mt-1">
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                    প্রস্তুত
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">রিয়েলটাইম মাল্টি-ইউজার</p>
+                </div>
+              </div>
+
+              {/* Lower 2-column grid */}
+              <div className="grid gap-6 lg:grid-cols-3">
+                {/* Today's Study Plan */}
+                <div className="lg:col-span-2 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                      <h3 className="text-xl font-bold text-slate-900">আজকের পড়ার পরিকল্পনা</h3>
+                      <p className="text-xs text-slate-500">প্রতিদিনের লক্ষ্য শেষ করে টিক চিহ্ন দিন</p>
+                    </div>
+                    <span className="rounded-full bg-blue-50 border border-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+                      {completedTasks}/{tasks.length} সম্পন্ন হয়েছে
+                    </span>
+                  </div>
+
+                  <form onSubmit={handleAddTask} className="flex gap-2 mb-4">
+                    <input
+                      type="text"
+                      value={newTaskTitle}
+                      onChange={(e) => setNewTaskTitle(e.target.value)}
+                      placeholder="নতুন টাস্ক যোগ করুন (যেমন: ভেক্টর সৃজনশীল)"
+                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="shrink-0 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition shadow-sm"
+                    >
+                      যোগ করুন
+                    </button>
+                  </form>
+
+                  <div className="space-y-2">
+                    {tasks.map((t) => (
+                      <div
+                        key={t.id}
+                        className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition ${
+                          t.completed
+                            ? 'border-blue-200 bg-blue-50/50'
+                            : 'border-slate-200/80 bg-white hover:border-blue-300'
+                        }`}
+                      >
+                        <button
+                          onClick={() => toggleTask(t.id)}
+                          className="flex items-center gap-3 text-left min-w-0 flex-1"
+                        >
+                          {t.completed ? (
+                            <CheckCircle2 className="h-5 w-5 text-blue-600 shrink-0" />
+                          ) : (
+                            <Circle className="h-5 w-5 text-slate-300 shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <p
+                              className={`text-sm font-medium truncate ${
+                                t.completed ? 'line-through text-slate-400' : 'text-slate-800'
+                              }`}
+                            >
+                              {t.title}
+                            </p>
+                            <p className="text-[11px] text-slate-400">{t.subject}</p>
+                          </div>
+                        </button>
+                        <button
+                          onClick={() => deleteTask(t.id)}
+                          className="p-1.5 text-slate-400 hover:text-rose-500 transition"
+                          title="Delete"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live Exam Room Card */}
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm flex flex-col justify-between">
+                  <div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700 mb-3">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      Supabase Realtime সংযুক্ত
+                    </span>
+                    <h3 className="text-xl font-bold text-slate-900 mb-2">লাইভ এক্সাম রুম</h3>
+                    <p className="text-sm text-slate-500 leading-relaxed">
+                      একই কোড ব্যবহার করে একাধিক শিক্ষার্থী একসাথে রিয়েলটাইম পরীক্ষা দিতে পারবে।
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => setActiveTab('live')}
+                    className="mt-6 w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 transition shadow-sm"
+                  >
+                    লাইভ রুমে প্রবেশ করুন
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'tasks' && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">আজকের রুটিন ও টার্গেট</h2>
+                  <p className="text-sm text-slate-500">সাবজেক্ট অনুযায়ী প্রতিদিনের পড়া ট্র্যাক করুন।</p>
+                </div>
+                <span className="rounded-full bg-blue-50 border border-blue-100 px-3 py-1 text-xs font-bold text-blue-700">
+                  {completedTasks}/{tasks.length} ({taskPct}%)
+                </span>
+              </div>
+
+              <form onSubmit={handleAddTask} className="grid gap-3 sm:grid-cols-12">
+                <input
+                  type="text"
+                  value={newTaskTitle}
+                  onChange={(e) => setNewTaskTitle(e.target.value)}
+                  placeholder="নতুন টাস্ক লেখো (যেমন: ভেক্টর ২৫টি MCQ সলভ)..."
+                  className="sm:col-span-6 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                />
+                <select
+                  value={newTaskSubject}
+                  onChange={(e) => setNewTaskSubject(e.target.value)}
+                  className="sm:col-span-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                >
+                  {HSC_SUBJECTS.map((s) => (
+                    <option key={s.id} value={s.name}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="sm:col-span-2 flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 transition"
+                >
+                  <Plus className="h-4 w-4" />
+                  যোগ করুন
+                </button>
+              </form>
+
+              <div className="space-y-2.5">
+                {tasks.map((t) => (
+                  <div
+                    key={t.id}
+                    className={`flex items-center justify-between gap-3 rounded-xl border p-4 transition ${
+                      t.completed
+                        ? 'border-blue-200 bg-blue-50/50'
+                        : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <button
+                      onClick={() => toggleTask(t.id)}
+                      className="flex items-center gap-3 text-left flex-1 min-w-0"
+                    >
+                      {t.completed ? (
+                        <CheckCircle2 className="h-5 w-5 text-blue-600 shrink-0" />
+                      ) : (
+                        <Circle className="h-5 w-5 text-slate-300 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <p className={`text-sm font-semibold truncate ${t.completed ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                          {t.title}
+                        </p>
+                        <p className="text-xs text-slate-500">{t.subject}</p>
+                      </div>
+                    </button>
+                    <button
+                      onClick={() => deleteTask(t.id)}
+                      className="p-2 text-slate-400 hover:text-rose-500 transition"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'live' && <LiveExamRoom />}
+
+          {activeTab === 'syllabus' && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+              <SyllabusTracker
+                progressMap={syllabusProgress}
+                onUpdateStatus={updateChapterStatus}
+              />
+            </div>
+          )}
+
+          {activeTab === 'focus' && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+              <FocusTimer
+                sessions={sessions}
+                onAddSession={(s) => setSessions((prev) => [...prev, s])}
+              />
+            </div>
+          )}
+
+          {activeTab === 'commitment' && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+              <CommitmentMode
+                checkedRules={checkedRules}
+                onToggleRule={toggleRule}
+                pledgeSigned={pledgeSigned}
+                onSignPledge={() => setPledgeSigned(true)}
+                reflection={reflection}
+                onChangeReflection={setReflection}
+              />
+            </div>
+          )}
+
+          {activeTab === 'leaderboard' && (
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+              <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2 mb-1">
+                <Trophy className="h-5 w-5 text-amber-500" />
+                HSC 2028 ডিসিপ্লিন লিডারবোর্ড
+              </h2>
+              <p className="text-sm text-slate-500 mb-5">
+                তোমার বর্তমান স্কোর: <strong className="text-blue-600">{disciplineScore}%</strong>
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="py-3 px-3">Rank</th>
+                      <th className="py-3 px-3">শিক্ষার্থী</th>
+                      <th className="py-3 px-3">কলেজ</th>
+                      <th className="py-3 px-3 text-right">স্ট্রিক</th>
+                      <th className="py-3 px-3 text-right">মোট ঘণ্টা</th>
+                      <th className="py-3 px-3 text-right">স্কোর</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {LEADERBOARD_SEED.map((row) => (
+                      <tr key={row.rank} className="hover:bg-slate-50 transition">
+                        <td className="py-3 px-3 font-bold text-blue-700">#{row.rank}</td>
+                        <td className="py-3 px-3 font-semibold text-slate-900">{row.name}</td>
+                        <td className="py-3 px-3 text-slate-500">{row.college}</td>
+                        <td className="py-3 px-3 text-right text-emerald-600 font-semibold">{row.streak}d</td>
+                        <td className="py-3 px-3 text-right text-slate-600">{row.hours}h</td>
+                        <td className="py-3 px-3 text-right font-extrabold text-blue-700">{row.score}</td>
+                      </tr>
+                    ))}
+                    <tr className="bg-blue-50/70">
+                      <td className="py-3 px-3 font-bold text-blue-700">You</td>
+                      <td className="py-3 px-3 font-bold text-slate-900">তুমি (HSC 2028)</td>
+                      <td className="py-3 px-3 text-slate-600">Science Group</td>
+                      <td className="py-3 px-3 text-right text-emerald-600 font-semibold">{streak}d</td>
+                      <td className="py-3 px-3 text-right text-slate-600">{(totalFocusMinutes / 60).toFixed(1)}h</td>
+                      <td className="py-3 px-3 text-right font-extrabold text-blue-700">{disciplineScore * 10}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  )
+}
