@@ -178,13 +178,6 @@ export const DEFAULT_DISCIPLINE_RULES = [
   { id: 'r5', text: 'অন্তত ২৫টি MCQ অথবা ১০টি সৃজনশীল/ম্যাথ প্রতিদিন সলভ করবো।' },
 ]
 
-export const DEFAULT_TASKS = [
-  { id: 't1', title: 'ভেক্টর ও ডট/ক্রস গুণফল ২৫টি MCQ', subject: 'পদার্থবিজ্ঞান ১ম পত্র', durationMin: 45, completed: false },
-  { id: 't2', title: 'অন্তরীকরণ (Differentiation) সূত্র রিভিশন ও ১৫টি ম্যাথ', subject: 'উচ্চতর গণিত ১ম পত্র', durationMin: 60, completed: false },
-  { id: 't3', title: 'গুণগত রসায়ন: কোয়ান্টাম সংখ্যা প্র্যাকটিস', subject: 'রসায়ন ১ম পত্র', durationMin: 45, completed: true },
-  { id: 't4', title: 'ICT: সংখ্যা পদ্ধতি (Binary ↔ Hex) রূপান্তর', subject: 'তথ্য ও যোগাযোগ প্রযুক্তি', durationMin: 30, completed: false },
-]
-
 export const FINAL_DAILY_ROUTINE = [
   { title: 'সকাল 06:00–07:00: দাগানো মূল বই 2–3 পৃষ্ঠা + 10টি MCQ', subject: 'জীববিজ্ঞান ১ম পত্র', durationMin: 60 },
   { title: 'সকাল 07:00–07:30: গদ্য/পদ্য 1/3 অংশ বা ব্যাকরণ + 10টি MCQ', subject: 'বাংলা', durationMin: 30 },
@@ -194,12 +187,4 @@ export const FINAL_DAILY_ROUTINE = [
   { title: 'রাত 10:30–11:00: Passage/Vocab + Grammar ও 10টি প্র্যাকটিস', subject: 'ইংরেজি', durationMin: 30 },
   { title: 'রাত 11:15–11:45: 1টি ছোট টপিক (HTML/C/সংখ্যা পদ্ধতি) + 5টি প্র্যাকটিস', subject: 'তথ্য ও যোগাযোগ প্রযুক্তি', durationMin: 30 },
   { title: 'রাত 11:45–12:00: ডেইলি ক্লোজিং — ভুল নোট ও পরের দিনের টার্গেট', subject: 'রিভিশন ও পরিকল্পনা', durationMin: 15 },
-]
-
-export const LEADERBOARD_SEED = [
-  { rank: 1, name: 'তানভীর আহমেদ', college: 'NDC, Dhaka', streak: 42, hours: 186, score: 980 },
-  { rank: 2, name: 'সাদিয়া ইসলাম', college: 'Holy Cross', streak: 38, hours: 174, score: 945 },
-  { rank: 3, name: 'রাফি হাসান', college: 'Rajuk Uttara', streak: 31, hours: 158, score: 890 },
-  { rank: 4, name: 'মাহিন চৌধুরী', college: 'Khulna Public', streak: 27, hours: 142, score: 840 },
-  { rank: 5, name: 'নুসরাত জাহান', college: 'Viqarunnisa', streak: 24, hours: 135, score: 812 },
 ]

@@ -15,7 +15,7 @@ HSC 2028 বিজ্ঞান বিভাগের শিক্ষার্থ
 - **লাইভ এক্সাম রুম** — রুম কোড দিয়ে একাধিক শিক্ষার্থী একসাথে timed exam, live
   leaderboard, tab-switch warning, উত্তরপত্র পর্যালোচনা (Supabase Realtime)
 - **কমিটমেন্ট মোড** — ৫টি ডিসিপ্লিন রুল, pledge, ডেইলি রিফ্লেকশন
-- **লিডারবোর্ড** — আসল Supabase `leaderboard_view` থেকে (focus minutes, streak, task completion দিয়ে score); profile না থাকলে demo শিক্ষার্থী ("ডেমো" badge) fallback
+- **লিডারবোর্ড** — আসল Supabase `leaderboard_view` থেকে (focus minutes, streak, task completion দিয়ে score); profile না থাকলে খালি state দেখায়
 - Dark/Light mode, সম্পূর্ণ mobile responsive
 - **PWA** — production build-এ মোবাইলে install করা যায়, offline-এও app shell খোলে (`public/sw.js`)
 
@@ -67,7 +67,7 @@ cp .env.example .env.local
 src/
   App.jsx                  # মূল অ্যাপ, state, navigation, dashboard/tasks/leaderboard
   main.jsx                 # entry + ErrorBoundary
-  data/syllabus.js         # subjects, chapters, routine, rules, seed data
+  data/syllabus.js         # subjects, chapters, routine, rules
   lib/
     supabase.js            # Supabase client (env থেকে, fallback: local mode)
     cloudSync.js           # tasks/syllabus/sessions/commitment ↔ Supabase sync
@@ -95,5 +95,5 @@ supabase/
 
 ## Known Placeholders
 
-- Cloud-এ এখনো কোনো profile না থাকলে (বা নেট না থাকলে) leaderboard-এ demo শিক্ষার্থী দেখানো হয়, "ডেমো" badge সহ।
-- Live Exam Room-এর demo folder-এ ৫টি নমুনা MCQ আছে; আসল প্রশ্ন প্রশ্নব্যাংক থেকে যোগ হয়।
+- কোনো mock/demo data নেই — leaderboard, task, session সব আসল (local/cloud) ডেটা থেকে; খালি হলে খালি state দেখায়।
+- Live Exam Room-এ প্রশ্ন আসে শুধু প্রশ্নব্যাংক (MCQ) থেকে; প্রশ্নব্যাংক খালি হলে exam শুরু করা যায় না।

@@ -18,12 +18,7 @@ import {
   Clock,
   FileQuestion,
 } from 'lucide-react'
-import {
-  DEFAULT_TASKS,
-  FINAL_DAILY_ROUTINE,
-  HSC_SUBJECTS,
-  LEADERBOARD_SEED,
-} from './data/syllabus'
+import { FINAL_DAILY_ROUTINE, HSC_SUBJECTS } from './data/syllabus'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { getTodayKey, computeStreak, getLast7DaysFocus } from './lib/dateUtils'
 import {
@@ -82,7 +77,7 @@ function normalizeTasks(taskList, today = getTodayKey()) {
     })
 }
 
-// Tasks the user actually created on this device (vs. the t1-t4 demo seed),
+// Tasks the user actually created on this device (vs. legacy built-in ids),
 // so a cloud hydrate never silently wipes them out.
 const isUserCreatedTaskId = (id) => /^t-\d+$/.test(String(id || '')) || String(id || '').startsWith('r-')
 
@@ -161,31 +156,21 @@ export default function App() {
     }
   }, [user])
 
-  const [tasks, setTasks] = useState(() => normalizeTasks(saved?.tasks ?? DEFAULT_TASKS))
-  const [syllabusProgress, setSyllabusProgress] = useState(
-    saved?.syllabusProgress ?? {
-      'phy1-1': 'completed',
-      'phy1-2': 'in_progress',
-      'chem1-2': 'in_progress',
-      'math1-1': 'completed',
-      'ict-3': 'revision',
-    }
+  const [tasks, setTasks] = useState(() =>
+    normalizeTasks(
+      (saved?.tasks ?? []).filter((t) => !['t1', 't2', 't3', 't4'].includes(t.id))
+    )
   )
-  const [sessions, setSessions] = useState(
-    saved?.sessions ?? [
-      {
-        id: 'seed-1',
-        subject: 'পদার্থবিজ্ঞান ১ম পত্র',
-        minutes: 50,
-        mode: 'Deep Focus (50/10)',
-        completedAt: new Date().toISOString(),
-      },
-    ]
+  const [syllabusProgress, setSyllabusProgress] = useState(
+    saved?.syllabusProgress ?? {}
+  )
+  const [sessions, setSessions] = useState(() =>
+    (saved?.sessions ?? []).filter((sess) => sess.id !== 'seed-1')
   )
   const savedIsToday = saved?.commitmentDate === getTodayKey()
   const commitmentStale = Boolean(saved?.commitmentDate) && !savedIsToday
   const [checkedRules, setCheckedRules] = useState(() =>
-    commitmentStale ? [] : (saved?.checkedRules ?? ['r1', 'r4'])
+    commitmentStale ? [] : (saved?.checkedRules ?? [])
   )
   const [pledgeSigned, setPledgeSigned] = useState(() =>
     commitmentStale ? false : (saved?.pledgeSigned ?? false)
@@ -219,7 +204,7 @@ export default function App() {
   const [newTaskSubject, setNewTaskSubject] = useState(HSC_SUBJECTS[0].name)
   const [leaderboardRows, setLeaderboardRows] = useState(null)
 
-  // Real leaderboard from Supabase; demo rows remain as an offline fallback.
+  // Real leaderboard from Supabase (empty until someone signs up).
   useEffect(() => {
     if (activeTab !== 'leaderboard') return
     let active = true
@@ -377,31 +362,20 @@ export default function App() {
           hours: (r.total_minutes / 60).toFixed(1),
           score: scoreFromAggregates(r),
           isYou: user?.id === r.user_id,
-          isDemo: false,
         }))
         .sort((a, b) => b.score - a.score)
-    : [
-        ...LEADERBOARD_SEED.map((r) => ({
-          key: `demo-${r.rank}`,
-          name: r.name,
-          college: r.college,
-          streak: r.streak,
-          hours: r.hours,
-          score: r.score,
-          isYou: false,
-          isDemo: true,
-        })),
-        {
-          key: 'you',
-          name: user?.user_metadata?.full_name || 'তুমি (HSC 2028)',
-          college: user?.user_metadata?.institution || 'Science Group',
-          streak,
-          hours: (totalFocusMinutes / 60).toFixed(1),
-          score: disciplineScore * 10,
-          isYou: true,
-          isDemo: false,
-        },
-      ].sort((a, b) => b.score - a.score)
+    : user
+      ? [
+          {
+            key: 'you',
+            name: user.user_metadata?.full_name || 'তুমি (HSC 2028)',
+            college: user.user_metadata?.institution || 'Science Group',
+            streak,
+            hours: (totalFocusMinutes / 60).toFixed(1),
+            score: disciplineScore * 10,
+          },
+        ]
+      : []
 
   const last7Days = getLast7DaysFocus(sessions)
   const last7Total = last7Days.reduce((acc, d) => acc + d.minutes, 0)
@@ -577,7 +551,7 @@ export default function App() {
                 <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">স্টাডি স্ট্রিক</p>
                   <p className="text-3xl font-extrabold text-slate-900 dark:text-white">{streak} দিন</p>
-                  <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">আজ শুরু করুন</p>
+                  <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">{streak > 0 ? 'ধারাবাহিকতা ধরে রাখো!' : 'আজ শুরু করুন'}</p>
                 </div>
 
                 <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
@@ -698,6 +672,11 @@ export default function App() {
                   </form>
 
                   <div className="space-y-2">
+                    {tasks.length === 0 && (
+                      <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-400">
+                        এখনো কোনো task নেই — ডেইলি রুটিন থেকে লোড করুন অথবা নতুন task যোগ করুন।
+                      </p>
+                    )}
                     {tasks.map((t) => (
                       <div
                         key={t.id}
@@ -832,6 +811,11 @@ export default function App() {
               </form>
 
               <div className="space-y-2.5">
+                {tasks.length === 0 && (
+                  <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-400">
+                    এখনো কোনো task নেই — ডেইলি রুটিন লোড করুন অথবা উপরে নতুন task যোগ করুন।
+                  </p>
+                )}
                 {tasks.map((t) => (
                   <div
                     key={t.id}
@@ -941,8 +925,8 @@ export default function App() {
                 <strong className="text-blue-600 dark:text-blue-400">{disciplineScore}%</strong>
               </p>
               {!isRealLeaderboard && (
-                <p className="text-xs text-amber-600 dark:text-amber-400 mb-4">
-                  এখন demo শিক্ষার্থী দেখানো হচ্ছে — signup/login করলেই আসল leaderboard-এ তোমার নাম আসবে।
+                <p className="text-xs text-slate-400 dark:text-slate-400 mb-4">
+                  এখনো কোনো profile নেই — signup/login করলেই তোমার নাম এখানে আসবে।
                 </p>
               )}
               <div className="overflow-x-auto">
@@ -958,7 +942,14 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {displayedLeaderboard.map((row, idx) => (
+                    {displayedLeaderboard.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-10 px-3 text-center text-sm text-slate-400 dark:text-slate-400">
+                          এখনো কোনো শিক্ষার্থী নেই — signup/login করলেই এখানে তোমার নাম আসবে।
+                        </td>
+                      </tr>
+                    ) : (
+                      displayedLeaderboard.map((row, idx) => (
                       <tr
                         key={row.key}
                         className={
@@ -970,11 +961,6 @@ export default function App() {
                         <td className="py-3 px-3 font-bold text-blue-700 dark:text-blue-400">#{idx + 1}</td>
                         <td className="py-3 px-3 font-semibold text-slate-900 dark:text-slate-100">
                           {row.name}
-                          {row.isDemo && (
-                            <span className="ml-1.5 rounded-full bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                              ডেমো
-                            </span>
-                          )}
                           {row.isYou && (
                             <span className="ml-1.5 rounded-full bg-blue-100 dark:bg-blue-500/25 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300">
                               তুমি
@@ -986,7 +972,8 @@ export default function App() {
                         <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300">{row.hours}h</td>
                         <td className="py-3 px-3 text-right font-extrabold text-blue-700 dark:text-blue-400">{row.score}</td>
                       </tr>
-                    ))}
+                    )))}
+                    )}
                   </tbody>
                 </table>
               </div>
