@@ -23,7 +23,6 @@ import {
   DEFAULT_TASKS,
   FINAL_DAILY_ROUTINE,
   HSC_SUBJECTS,
-  LEADERBOARD_SEED,
 } from './data/syllabus'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import {
@@ -160,27 +159,9 @@ export default function App() {
         return t
       })
   })
-  const [syllabusProgress, setSyllabusProgress] = useState(
-    saved?.syllabusProgress ?? {
-      'phy1-1': 'completed',
-      'phy1-2': 'in_progress',
-      'chem1-2': 'in_progress',
-      'math1-1': 'completed',
-      'ict-3': 'revision',
-    }
-  )
-  const [sessions, setSessions] = useState(
-    saved?.sessions ?? [
-      {
-        id: 'seed-1',
-        subject: 'পদার্থবিজ্ঞান ১ম পত্র',
-        minutes: 50,
-        mode: 'Deep Focus (50/10)',
-        completedAt: new Date().toISOString(),
-      },
-    ]
-  )
-  const [checkedRules, setCheckedRules] = useState(saved?.checkedRules ?? ['r1', 'r4'])
+  const [syllabusProgress, setSyllabusProgress] = useState(saved?.syllabusProgress ?? {})
+  const [sessions, setSessions] = useState(saved?.sessions ?? [])
+  const [checkedRules, setCheckedRules] = useState(saved?.checkedRules ?? [])
   const [pledgeSigned, setPledgeSigned] = useState(saved?.pledgeSigned ?? false)
   const [reflection, setReflection] = useState(saved?.reflection ?? '')
   const pledgeSignedRef = useRef(pledgeSigned)
@@ -848,16 +829,6 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {LEADERBOARD_SEED.map((row) => (
-                      <tr key={row.rank} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                        <td className="py-3 px-3 font-bold text-blue-700 dark:text-blue-400">#{row.rank}</td>
-                        <td className="py-3 px-3 font-semibold text-slate-900 dark:text-slate-100">{row.name}</td>
-                        <td className="py-3 px-3 text-slate-500 dark:text-slate-400">{row.college}</td>
-                        <td className="py-3 px-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{row.streak}d</td>
-                        <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300">{row.hours}h</td>
-                        <td className="py-3 px-3 text-right font-extrabold text-blue-700 dark:text-blue-400">{row.score}</td>
-                      </tr>
-                    ))}
                     <tr className="bg-blue-50/70 dark:bg-blue-500/15">
                       <td className="py-3 px-3 font-bold text-blue-700 dark:text-blue-300">You</td>
                       <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">তুমি (HSC 2028)</td>

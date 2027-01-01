@@ -17,35 +17,6 @@ import {
 import { HSC_SUBJECTS } from '../data/syllabus'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
-// Sample questions — ready to be replaced by user's full MCQ/CQ bank later
-const SAMPLE_QUESTIONS = [
-  {
-    q: 'কোনটি স্কেলার রাশি?',
-    options: ['বেগ', 'ত্বরণ', 'কাজ', 'বল'],
-    answer: 2,
-  },
-  {
-    q: 'আদর্শ গ্যাস সমীকরণ কোনটি?',
-    options: ['PV = nRT', 'P/V = nRT', 'PV = R/T', 'P + V = nRT'],
-    answer: 0,
-  },
-  {
-    q: 'হাইড্রোজেন পরমাণুর প্রথম কক্ষপথের শক্তি কত?',
-    options: ['-13.6 eV', '-3.4 eV', '+13.6 eV', '-1.51 eV'],
-    answer: 0,
-  },
-  {
-    q: 'ম্যাট্রিক্স A এর মাত্রা 2×3 এবং B এর মাত্রা 3×4 হলে AB এর মাত্রা কত?',
-    options: ['2×4', '3×3', '4×2', '2×3'],
-    answer: 0,
-  },
-  {
-    q: 'বাইনারি (1010)₂ এর দশমিক মান কত?',
-    options: ['8', '9', '10', '12'],
-    answer: 2,
-  },
-]
-
 const DURATIONS = [1, 3, 5, 10, 15]
 
 export default function LiveExamRoom() {
@@ -108,14 +79,13 @@ export default function LiveExamRoom() {
     return map
   }, [customMcqs])
 
-  const [selectedFolder, setSelectedFolder] = useState('demo')
+  const [selectedFolder, setSelectedFolder] = useState('')
   const [questionCount, setQuestionCount] = useState(5)
-  const [examQuestions, setExamQuestions] = useState(SAMPLE_QUESTIONS)
+  const [examQuestions, setExamQuestions] = useState([])
 
   // Get the available questions in the currently selected folder
   const availableInFolder = useMemo(() => {
-    if (selectedFolder === 'demo') return SAMPLE_QUESTIONS
-    return folderMap[selectedFolder] || SAMPLE_QUESTIONS
+    return folderMap[selectedFolder] || []
   }, [selectedFolder, folderMap])
 
   // Realtime state
@@ -275,7 +245,7 @@ export default function LiveExamRoom() {
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [phase])
 
-  const activeQuestions = examQuestions.length > 0 ? examQuestions : SAMPLE_QUESTIONS
+  const activeQuestions = examQuestions
 
   const score = useMemo(
     () =>
@@ -304,11 +274,11 @@ export default function LiveExamRoom() {
   }
 
   const handleStartExam = () => {
-    const pool =
-      selectedFolder === 'demo' ? SAMPLE_QUESTIONS : folderMap[selectedFolder] || SAMPLE_QUESTIONS
+    const pool = folderMap[selectedFolder] || availableInFolder
+    if (pool.length === 0) return
     const count = Math.min(Math.max(1, Number(questionCount) || pool.length), pool.length)
     const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count)
-    const chosenSubject = selectedFolder === 'demo' ? subject : selectedFolder
+    const chosenSubject = selectedFolder || subject
 
     setExamQuestions(shuffled)
     setSubject(chosenSubject)
@@ -461,18 +431,23 @@ export default function LiveExamRoom() {
                       onChange={(e) => {
                         const val = e.target.value
                         setSelectedFolder(val)
-                        const poolLen = val === 'demo' ? SAMPLE_QUESTIONS.length : (folderMap[val]?.length || 0)
+                        const poolLen = folderMap[val]?.length || 0
                         if (poolLen > 0) setQuestionCount(Math.min(10, poolLen))
                       }}
                       className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
                     >
-                      <option value="demo">ডেমো প্রশ্ন ({SAMPLE_QUESTIONS.length}টি MCQ)</option>
+                      <option value="">ফোল্ডার নির্বাচন করুন</option>
                       {Object.keys(folderMap).map((folderName) => (
                         <option key={folderName} value={folderName}>
                           📁 {folderName} ({folderMap[folderName].length}টি MCQ)
                         </option>
                       ))}
                     </select>
+                    {Object.keys(folderMap).length === 0 && (
+                      <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1.5">
+                        প্রশ্ন যোগ করতে "প্রশ্নব্যাংক" ট্যাবে যান
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
@@ -643,10 +618,11 @@ export default function LiveExamRoom() {
               {isHost ? (
                 <button
                   onClick={handleStartExam}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 transition shadow-sm"
+                  disabled={!selectedFolder || availableInFolder.length === 0}
+                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Play className="h-4 w-4" />
-                  সবার জন্য পরীক্ষা শুরু করুন
+                  {selectedFolder && availableInFolder.length > 0 ? 'সবার জন্য পরীক্ষা শুরু করুন' : 'ফোল্ডার নির্বাচন করুন'}
                 </button>
               ) : (
                 <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
