@@ -20,11 +20,13 @@ import {
   FileQuestion,
 } from 'lucide-react'
 import {
+  DEFAULT_DISCIPLINE_RULES,
   DEFAULT_TASKS,
   FINAL_DAILY_ROUTINE,
   HSC_SUBJECTS,
 } from './data/syllabus'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { diffDays, todayKey } from './lib/date'
 import {
   fetchCloudSnapshot,
   syncAddTask,
@@ -43,7 +45,22 @@ import DailyRoutine from './components/DailyRoutine'
 import QuestionBank from './components/QuestionBank'
 
 const STORAGE_KEY = 'hsc2028_only_discipline_v1'
-const getTodayKey = () => new Date().toISOString().slice(0, 10)
+const getTodayKey = todayKey
+
+// Keep only today's tasks + still-pending carry-overs, and recompute the
+// "missed" flag against the given day. Used for both localStorage loads and
+// cloud hydration so the two behave identically.
+function normalizeTasks(rawTasks, today) {
+  const list = Array.isArray(rawTasks) ? rawTasks : DEFAULT_TASKS
+  return list
+    .filter(Boolean) // corrupted entries (null/undefined) must not crash the UI
+    .filter((t) => !t.completed || !t.taskDate || t.taskDate === today)
+    .map((t) => {
+      if (!t.taskDate) return { ...t, taskDate: today, missed: Boolean(t.missed) }
+      if (t.taskDate < today && !t.completed) return { ...t, missed: true }
+      return t
+    })
+}
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ড্যাশবোর্ড', en: 'Dashboard', icon: LayoutGrid },
@@ -103,6 +120,11 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   }, [mobileMenuOpen])
 
+  // Return to the top of the page when switching sections (mobile UX)
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [activeTab])
+
   useEffect(() => {
     if (!supabase) return
     supabase.auth.getSession()
@@ -120,22 +142,135 @@ export default function App() {
     }
   }, [])
 
-  // Live hydrate from Supabase when user logs in
+  // Live hydrate from Supabase when user logs in.
+  // MERGE strategy: the cloud is the source of truth for existing rows, but
+  // any local-only work (created offline / before login) is kept and pushed
+  // up — so signing in never wipes offline progress.
   useEffect(() => {
     if (!user) return
     let active = true
     fetchCloudSnapshot(user)
-      .then((snap) => {
+      .then(async (snap) => {
         if (!active || !snap) return
-        if (snap.tasks && snap.tasks.length > 0) setTasks(snap.tasks)
-        if (snap.syllabusProgress && Object.keys(snap.syllabusProgress).length > 0) {
-          setSyllabusProgress(snap.syllabusProgress)
+        const today = getTodayKey()
+
+        // --- Tasks: union by title+date (routine copies deduped) ---
+        if (Array.isArray(snap.tasks)) {
+          if (snap.tasks.length > 0) {
+            const routineTitles = new Set(FINAL_DAILY_ROUTINE.map((i) => i.title))
+            const seenRoutine = new Set()
+            const cloudTasks = normalizeTasks(snap.tasks, today).filter((t) => {
+              if (!routineTitles.has(t.title)) return true
+              const key = `${t.title}|${t.taskDate}`
+              if (seenRoutine.has(key)) return false // legacy duplicates from old routine loader
+              seenRoutine.add(key)
+              return true
+            })
+            const cloudKeys = new Set(cloudTasks.map((t) => `${t.title}|${t.completed}|${t.taskDate}`))
+            const localOnly = tasksRef.current.filter(
+              (t) =>
+                t &&
+                (!t.completed || t.taskDate === today) &&
+                !cloudKeys.has(`${t.title}|${t.completed}|${t.taskDate}`)
+            )
+            const syncedLocal = await Promise.all(
+              localOnly.map(async (t) => {
+                const row = await syncAddTask(user, t)
+                return row?.id ? { ...t, id: row.id } : t
+              })
+            )
+            if (!active) return
+            // Functional update: tasks added while syncing (await window)
+            // are read from the latest state and kept, never overwritten.
+            setTasks((prev) => {
+              const keyOf = (t) => `${t.title}|${t.completed}|${t.taskDate}`
+              const keys = new Set(cloudTasks.map(keyOf))
+              const extra = prev.filter(
+                (t) => t && (!t.completed || t.taskDate === today) && !keys.has(keyOf(t))
+              )
+              return [...extra, ...cloudTasks]
+            })
+          } else {
+            // Empty cloud (fresh account): push local tasks up so nothing is lost.
+            const localOnly = tasksRef.current.filter(
+              (t) => t && (!t.completed || t.taskDate === today)
+            )
+            const syncedLocal = await Promise.all(
+              localOnly.map(async (t) => {
+                const row = await syncAddTask(user, t)
+                return row?.id ? { ...t, id: row.id } : t
+              })
+            )
+            if (!active) return
+            if (syncedLocal.length > 0) {
+              setTasks((prev) => {
+                const keyOf = (t) => `${t.title}|${t.completed}|${t.taskDate}`
+                const keys = new Set(syncedLocal.map(keyOf))
+                const extra = prev.filter(
+                  (t) => t && (!t.completed || t.taskDate === today) && !keys.has(keyOf(t))
+                )
+                return [...extra, ...syncedLocal]
+              })
+            }
+          }
         }
-        if (snap.sessions && snap.sessions.length > 0) setSessions(snap.sessions)
+
+        // --- Syllabus progress: most advanced status wins, then push back ---
+        const RANK = { not_started: 0, in_progress: 1, completed: 2, revision: 3 }
+        const localProgress = syllabusProgressRef.current || {}
+        if (snap.syllabusProgress && Object.keys(snap.syllabusProgress).length > 0) {
+          const merged = { ...localProgress }
+          Object.entries(snap.syllabusProgress).forEach(([chapterId, status]) => {
+            if ((RANK[status] ?? 0) > (RANK[merged[chapterId]] ?? -1)) {
+              merged[chapterId] = status
+            }
+          })
+          setSyllabusProgress(merged)
+          Object.entries(localProgress).forEach(([chapterId, status]) => {
+            if ((RANK[status] ?? 0) > (RANK[snap.syllabusProgress[chapterId]] ?? -1)) {
+              syncChapterStatus(user, chapterId, status)
+            }
+          })
+        } else if (Object.keys(localProgress).length > 0) {
+          // Cloud empty: push all local progress up.
+          Object.entries(localProgress).forEach(([chapterId, status]) => {
+            if (status && status !== 'not_started') {
+              syncChapterStatus(user, chapterId, status)
+            }
+          })
+        }
+
+        // --- Focus sessions: union; local-only ones get pushed up ---
+        if (Array.isArray(snap.sessions) && snap.sessions.length > 0) {
+          const keyOf = (s) => `${s.subject}|${s.minutes}|${s.completedAt}`
+          const cloudKeys = new Set(snap.sessions.map(keyOf))
+          const localExtra = (sessionsRef.current || []).filter((s) => !cloudKeys.has(keyOf(s)))
+          localExtra.forEach((s) => syncFocusSession(user, s))
+          if (localExtra.length > 0) {
+            setSessions((prev) => {
+              const prevKeys = new Set(prev.map(keyOf))
+              return [...prev, ...snap.sessions.filter((s) => !prevKeys.has(keyOf(s)))]
+            })
+          }
+        }
+
+        // --- Commitment: union rules, OR the pledge, keep local reflection ---
         if (snap.commitment) {
-          setPledgeSigned(snap.commitment.pledgeSigned)
-          setCheckedRules(snap.commitment.checkedRules)
-          setReflection(snap.commitment.reflection)
+          const mergedPledge = pledgeSignedRef.current || Boolean(snap.commitment.pledgeSigned)
+          const mergedRules = Array.from(
+            new Set([...(checkedRulesRef.current || []), ...(snap.commitment.checkedRules || [])])
+          )
+          const mergedReflection = (reflectionRef.current || '').trim()
+            ? reflectionRef.current
+            : snap.commitment.reflection || ''
+          setPledgeSigned(mergedPledge)
+          setCheckedRules(mergedRules)
+          setReflection(mergedReflection)
+          syncCommitment(user, {
+            pledgeSigned: mergedPledge,
+            checkedRules: mergedRules,
+            reflection: mergedReflection,
+          })
         }
       })
       .catch(() => {
@@ -146,28 +281,34 @@ export default function App() {
     }
   }, [user])
 
-  const [tasks, setTasks] = useState(() => {
-    const today = getTodayKey()
-    const rawTasks = saved?.tasks ?? DEFAULT_TASKS
-    return rawTasks
-      .filter((t) => !t.completed || !t.taskDate || t.taskDate === today)
-      .map((t) => {
-        if (!t.taskDate) return { ...t, taskDate: today, missed: Boolean(t.missed) }
-        if (t.taskDate < today && !t.completed) {
-          return { ...t, missed: true }
-        }
-        return t
-      })
-  })
-  const [syllabusProgress, setSyllabusProgress] = useState(saved?.syllabusProgress ?? {})
-  const [sessions, setSessions] = useState(saved?.sessions ?? [])
-  const [checkedRules, setCheckedRules] = useState(saved?.checkedRules ?? [])
+  const [tasks, setTasks] = useState(() => normalizeTasks(saved?.tasks, getTodayKey()))
+  const [syllabusProgress, setSyllabusProgress] = useState(
+    saved?.syllabusProgress && typeof saved.syllabusProgress === 'object' ? saved.syllabusProgress : {}
+  )
+  const [sessions, setSessions] = useState(() =>
+    Array.isArray(saved?.sessions) ? saved.sessions : []
+  )
+  const [checkedRules, setCheckedRules] = useState(() =>
+    Array.isArray(saved?.checkedRules) ? saved.checkedRules : []
+  )
   const [pledgeSigned, setPledgeSigned] = useState(saved?.pledgeSigned ?? false)
   const [reflection, setReflection] = useState(saved?.reflection ?? '')
   const pledgeSignedRef = useRef(pledgeSigned)
   const reflectionRef = useRef(reflection)
+  const checkedRulesRef = useRef(checkedRules)
+  const reflectionSyncTimerRef = useRef(null)
+  // Latest-value refs used by the cloud-merge hydration effect
+  const tasksRef = useRef(tasks)
+  const sessionsRef = useRef(sessions)
+  const syllabusProgressRef = useRef(syllabusProgress)
   useEffect(() => { pledgeSignedRef.current = pledgeSigned }, [pledgeSigned])
   useEffect(() => { reflectionRef.current = reflection }, [reflection])
+  useEffect(() => { checkedRulesRef.current = checkedRules }, [checkedRules])
+  useEffect(() => { tasksRef.current = tasks })
+  useEffect(() => { sessionsRef.current = sessions })
+  useEffect(() => { syllabusProgressRef.current = syllabusProgress })
+  // Clear any pending debounced reflection sync on unmount
+  useEffect(() => () => clearTimeout(reflectionSyncTimerRef.current), [])
   const [streak, setStreak] = useState(() => {
     try {
       const raw = localStorage.getItem('hsc2028_streak_info')
@@ -184,11 +325,9 @@ export default function App() {
     setStreak((prev) => {
       if (prev.lastDate === today) return prev // Already active today
       if (!prev.lastDate) return { count: 1, lastDate: today } // First time user
-      const last = new Date(prev.lastDate)
-      const now = new Date(today)
-      const diffDays = Math.round((now - last) / (1000 * 60 * 60 * 24))
-      if (diffDays === 1) return { count: prev.count + 1, lastDate: today }
-      if (diffDays > 1) return { count: 1, lastDate: today }
+      const gap = diffDays(prev.lastDate, today)
+      if (gap === 1) return { count: prev.count + 1, lastDate: today }
+      if (gap > 1) return { count: 1, lastDate: today }
       return prev
     })
   }, [])
@@ -207,12 +346,10 @@ export default function App() {
     setStreak((prev) => {
       if (prev.lastDate === today) return prev
       if (prev.lastDate) {
-        const last = new Date(prev.lastDate)
-        const now = new Date(today)
-        const diffDays = Math.round((now - last) / (1000 * 60 * 60 * 24))
-        if (diffDays === 1) {
+        const gap = diffDays(prev.lastDate, today)
+        if (gap === 1) {
           return { count: prev.count + 1, lastDate: today }
-        } else if (diffDays > 1) {
+        } else if (gap > 1) {
           return { count: 1, lastDate: today }
         }
       }
@@ -251,13 +388,17 @@ export default function App() {
   const totalFocusMinutes = sessions.reduce((acc, s) => acc + s.minutes, 0)
   const disciplineScore = Math.min(
     100,
-    Math.round((taskPct * 0.4) + (checkedRules.length / 5) * 40 + (pledgeSigned ? 20 : 0))
+    Math.round(
+      taskPct * 0.4 +
+        (checkedRules.length / Math.max(1, DEFAULT_DISCIPLINE_RULES.length)) * 40 +
+        (pledgeSigned ? 20 : 0)
+    )
   )
 
   const handleAddTask = async (e) => {
     e.preventDefault()
     if (!newTaskTitle.trim()) return
-    const tempId = `t-${Date.now()}`
+    const tempId = `t-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
     const newTask = {
       id: tempId,
       title: newTaskTitle.trim(),
@@ -277,7 +418,10 @@ export default function App() {
 
   const handleAddSession = useCallback(
     (s) => {
-      setSessions((prev) => [...prev, s])
+      setSessions((prev) => [
+        ...prev,
+        { ...s, id: `${s.id || `s-${Date.now()}`}-${Math.random().toString(36).slice(2, 7)}` },
+      ])
       syncFocusSession(user, s)
       markActiveToday()
     },
@@ -285,13 +429,11 @@ export default function App() {
   )
 
   const toggleTask = (id) => {
-    setTasks((prev) => {
-      const target = prev.find((t) => t.id === id)
-      const nextCompleted = target ? !target.completed : false
-      if (nextCompleted) markActiveToday()
-      syncToggleTask(user, id, nextCompleted)
-      return prev.map((t) => (t.id === id ? { ...t, completed: nextCompleted } : t))
-    })
+    const target = tasks.find((t) => t.id === id)
+    const nextCompleted = target ? !target.completed : false
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, completed: nextCompleted } : t)))
+    if (nextCompleted) markActiveToday()
+    syncToggleTask(user, id, nextCompleted)
   }
 
   const deleteTask = (id) => {
@@ -307,22 +449,57 @@ export default function App() {
 
   const toggleRule = useCallback(
     (ruleId) => {
-      setCheckedRules((prevRules) => {
-        const next = prevRules.includes(ruleId)
-          ? prevRules.filter((id) => id !== ruleId)
-          : [...prevRules, ruleId]
-        markActiveToday()
-        // Read latest pledgeSigned and reflection inside the updater via refs
-        syncCommitment(user, {
-          pledgeSigned: pledgeSignedRef.current,
-          checkedRules: next,
-          reflection: reflectionRef.current,
-        })
-        return next
+      const next = checkedRules.includes(ruleId)
+        ? checkedRules.filter((id) => id !== ruleId)
+        : [...checkedRules, ruleId]
+      setCheckedRules(next)
+      markActiveToday()
+      // Read latest pledgeSigned/reflection via refs so this is always current
+      syncCommitment(user, {
+        pledgeSigned: pledgeSignedRef.current,
+        checkedRules: next,
+        reflection: reflectionRef.current,
       })
     },
-    [user, markActiveToday]
+    [checkedRules, user, markActiveToday]
   )
+
+  // Load the fixed daily routine into "Today's Study".
+  // Keeps every still-pending task (today's manual tasks + missed carry-overs)
+  // and drops old routine copies so repeated loads never duplicate them.
+  const routineLoadingRef = useRef(false)
+  const loadRoutineIntoToday = useCallback(async () => {
+    if (routineLoadingRef.current) return // guard against double-click
+    routineLoadingRef.current = true
+    try {
+      const today = getTodayKey()
+      const routineTitles = new Set(FINAL_DAILY_ROUTINE.map((item) => item.title))
+      const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
+        id: `r-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+        title: item.title,
+        subject: item.subject,
+        durationMin: item.durationMin,
+        completed: false,
+        taskDate: today,
+        missed: false,
+      }))
+      // Sync first so later toggles/deletes get a real cloud id back.
+      const syncedTasks = await Promise.all(
+        routineTasks.map(async (rt) => {
+          const savedRow = await syncAddTask(user, rt)
+          return savedRow?.id ? { ...rt, id: savedRow.id } : rt
+        })
+      )
+      // Functional update: any task the user added while the sync was in
+      // flight is read from the LATEST state, so nothing gets lost.
+      setTasks((prev) => {
+        const carry = prev.filter((t) => t && !t.completed && !routineTitles.has(t.title))
+        return [...carry, ...syncedTasks]
+      })
+    } finally {
+      routineLoadingRef.current = false
+    }
+  }, [tasks, user])
 
   const switchTab = (id) => {
     setActiveTab(id)
@@ -363,7 +540,7 @@ export default function App() {
           </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const active = activeTab === item.id
@@ -409,7 +586,7 @@ export default function App() {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="inline-flex items-center gap-2 rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-3.5 py-1 text-xs font-semibold text-blue-700 dark:text-blue-300">
+            <span className="hidden sm:inline-flex items-center gap-2 rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-3.5 py-1 text-xs font-semibold text-blue-700 dark:text-blue-300">
               <span className="h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-400" />
               HSC 2028 · Science
             </span>
@@ -420,6 +597,7 @@ export default function App() {
               onClick={() => setDarkMode((d) => !d)}
               className="inline-flex items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2 text-slate-700 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
               title={darkMode ? 'Light Mode' : 'Dark Mode'}
+              aria-label={darkMode ? 'লাইট মোড' : 'ডার্ক মোড'}
             >
               {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -445,10 +623,12 @@ export default function App() {
         {/* Page Content */}
         <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto">
           {activeTab === 'dashboard' && (
-            <div className="space-y-6">
+            <div className="page-enter space-y-6">
               {/* Hero Banner */}
               <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0f296b] via-[#1346b8] to-[#1d63ed] p-6 sm:p-10 text-white shadow-lg shadow-blue-900/15">
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+                <div className="pointer-events-none absolute -top-24 -right-20 h-72 w-72 rounded-full bg-blue-400/25 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-28 -left-16 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
+                <div className="relative flex flex-col md:flex-row md:items-center md:justify-between gap-6">
                   <div>
                     <span className="inline-flex items-center gap-2 rounded-full bg-white/15 backdrop-blur px-3.5 py-1 text-xs font-semibold text-white mb-4">
                       <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -489,13 +669,15 @@ export default function App() {
 
               {/* 4 Stat Cards */}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">স্টাডি স্ট্রিক</p>
                   <p className="text-3xl font-extrabold text-slate-900 dark:text-white">{streak.count} দিন</p>
-                  <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">আজ শুরু করুন</p>
+                  <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    {streak.lastDate === getTodayKey() ? '✓ আজ সক্রিয়' : 'আজ শুরু করুন'}
+                  </p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">আজকের টাস্ক</p>
                   <div className="flex items-baseline gap-2">
                     <p className="text-3xl font-extrabold text-slate-900 dark:text-white">
@@ -511,13 +693,13 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">বিজ্ঞান বিষয়</p>
                   <p className="text-3xl font-extrabold text-slate-900 dark:text-white">{HSC_SUBJECTS.length}</p>
                   <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{totalChapters}টি অধ্যায় · পূর্ণ সিলেবাস</p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">লাইভ রুম</p>
                   <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-2 mt-1">
                     <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
@@ -591,6 +773,7 @@ export default function App() {
                           onClick={() => deleteTask(t.id)}
                           className="p-1.5 text-slate-400 hover:text-rose-500 transition"
                           title="Delete"
+                          aria-label="টাস্ক ডিলিট করুন"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -626,28 +809,14 @@ export default function App() {
           {activeTab === 'routine' && (
             <DailyRoutine
               onCopyToToday={() => {
-                const today = getTodayKey()
-                const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
-                  id: `r-${Date.now()}-${idx}`,
-                  title: item.title,
-                  subject: item.subject,
-                  durationMin: item.durationMin,
-                  completed: false,
-                  taskDate: today,
-                  missed: false,
-                }))
-                setTasks((prev) => {
-                  const carryOver = prev.filter((t) => !t.completed && t.missed)
-                  return [...carryOver, ...routineTasks]
-                })
-                routineTasks.forEach((rt) => syncAddTask(user, rt))
+                loadRoutineIntoToday()
                 setActiveTab('tasks')
               }}
             />
           )}
 
           {activeTab === 'tasks' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-5">
+            <div className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900 dark:text-white">আজকের পড়া</h2>
@@ -665,23 +834,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const today = getTodayKey()
-                      const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
-                        id: `r-${Date.now()}-${idx}`,
-                        title: item.title,
-                        subject: item.subject,
-                        durationMin: item.durationMin,
-                        completed: false,
-                        taskDate: today,
-                        missed: false,
-                      }))
-                      setTasks((prev) => {
-                        const carryOver = prev.filter((t) => !t.completed && t.missed)
-                        return [...carryOver, ...routineTasks]
-                      })
-                      routineTasks.forEach((rt) => syncAddTask(user, rt))
-                    }}
+                    onClick={loadRoutineIntoToday}
                     className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition shadow-sm"
                   >
                     + ফাইনাল রুটিন লোড করুন (৬.৫ ঘণ্টা)
@@ -756,6 +909,7 @@ export default function App() {
                     <button
                       onClick={() => deleteTask(t.id)}
                       className="p-2 text-slate-400 hover:text-rose-500 transition"
+                      aria-label="টাস্ক ডিলিট করুন"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -765,12 +919,19 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'live' && <LiveExamRoom />}
+          {/* Stateful views stay mounted (hidden via CSS) so a running exam
+              room, focus timer, or half-filled question form survives
+              navigating between tabs. */}
+          <div className="page-enter" style={activeTab === 'live' ? undefined : { display: 'none' }}>
+            <LiveExamRoom />
+          </div>
 
-          {activeTab === 'questions' && <QuestionBank />}
+          <div className="page-enter" style={activeTab === 'questions' ? undefined : { display: 'none' }}>
+            <QuestionBank />
+          </div>
 
           {activeTab === 'syllabus' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+            <div className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <SyllabusTracker
                 progressMap={syllabusProgress}
                 onUpdateStatus={updateChapterStatus}
@@ -778,17 +939,18 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'focus' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-              <FocusTimer
-                sessions={sessions}
-                onAddSession={handleAddSession}
-              />
-            </div>
-          )}
+          <div
+            className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm"
+            style={activeTab === 'focus' ? undefined : { display: 'none' }}
+          >
+            <FocusTimer
+              sessions={sessions}
+              onAddSession={handleAddSession}
+            />
+          </div>
 
           {activeTab === 'commitment' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+            <div className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <CommitmentMode
                 checkedRules={checkedRules}
                 onToggleRule={toggleRule}
@@ -801,14 +963,22 @@ export default function App() {
                 reflection={reflection}
                 onChangeReflection={(val) => {
                   setReflection(val)
-                  syncCommitment(user, { pledgeSigned, checkedRules, reflection: val })
+                  // Debounced cloud sync — avoid one Supabase write per keystroke
+                  clearTimeout(reflectionSyncTimerRef.current)
+                  reflectionSyncTimerRef.current = setTimeout(() => {
+                    syncCommitment(user, {
+                      pledgeSigned: pledgeSignedRef.current,
+                      checkedRules: checkedRulesRef.current,
+                      reflection: val,
+                    })
+                  }, 800)
                 }}
               />
             </div>
           )}
 
           {activeTab === 'leaderboard' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+            <div className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-1">
                 <Trophy className="h-5 w-5 text-amber-500" />
                 HSC 2028 ডিসিপ্লিন লিডারবোর্ড

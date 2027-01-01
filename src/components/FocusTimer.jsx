@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, RotateCcw, Flame, CheckCircle2, Timer } from 'lucide-react'
 import { HSC_SUBJECTS } from '../data/syllabus'
+import { dateKeyOf, todayKey } from '../lib/date'
 
 const MODES = [
   { id: 'pomodoro', label: 'Pomodoro (25/5)', focusMin: 25, breakMin: 5 },
@@ -18,7 +19,11 @@ export default function FocusTimer({ sessions, onAddSession }) {
   const [secondsLeft, setSecondsLeft] = useState(totalSeconds)
   const [running, setRunning] = useState(false)
   const intervalRef = useRef(null)
-  // Keep refs for values used inside the interval callback to avoid stale closures
+  // Deadline-based countdown: immune to setInterval drift and background-tab
+  // throttling (a throttled mobile tab no longer stretches the session).
+  const deadlineRef = useRef(null)
+  const secondsLeftRef = useRef(secondsLeft)
+  // Keep refs for values used inside the completion effect to avoid stale closures
   const isBreakRef = useRef(isBreak)
   const activeModeRef = useRef(activeMode)
   const selectedSubjectRef = useRef(selectedSubject)
@@ -28,7 +33,9 @@ export default function FocusTimer({ sessions, onAddSession }) {
   useEffect(() => { activeModeRef.current = activeMode }, [activeMode])
   useEffect(() => { selectedSubjectRef.current = selectedSubject }, [selectedSubject])
   useEffect(() => { onAddSessionRef.current = onAddSession }, [onAddSession])
+  useEffect(() => { secondsLeftRef.current = secondsLeft })
 
+  // Reset the countdown whenever the mode or focus/break phase changes
   useEffect(() => {
     setRunning(false)
     setSecondsLeft((isBreak ? activeMode.breakMin : activeMode.focusMin) * 60)
@@ -36,29 +43,33 @@ export default function FocusTimer({ sessions, onAddSession }) {
 
   useEffect(() => {
     if (!running) return
+    // Compute remaining time from a fixed deadline instead of decrementing a
+    // counter — paused/throttled tabs and interval drift cannot stretch it.
+    deadlineRef.current = Date.now() + secondsLeftRef.current * 1000
     intervalRef.current = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(intervalRef.current)
-          setRunning(false)
-          // Use refs to get latest values without stale closure
-          if (!isBreakRef.current) {
-            const mode = activeModeRef.current
-            onAddSessionRef.current?.({
-              id: `s-${Date.now()}`,
-              subject: selectedSubjectRef.current,
-              minutes: mode.focusMin,
-              mode: mode.label,
-              completedAt: new Date().toISOString(),
-            })
-          }
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
+      const remain = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000))
+      setSecondsLeft(remain)
+    }, 500)
     return () => clearInterval(intervalRef.current)
   }, [running])
+
+  // Completion: fires exactly once when the countdown reaches 0 while running
+  useEffect(() => {
+    if (!running || secondsLeft > 0) return
+    setRunning(false)
+    if (!isBreakRef.current) {
+      const mode = activeModeRef.current
+      onAddSessionRef.current?.({
+        id: `s-${Date.now()}`,
+        subject: selectedSubjectRef.current,
+        minutes: mode.focusMin,
+        mode: mode.label,
+        completedAt: new Date().toISOString(),
+      })
+    }
+    // Automatically switch to the other phase (focus → break, break → focus)
+    setIsBreak((b) => !b)
+  }, [running, secondsLeft])
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0')
   const secs = String(secondsLeft % 60).padStart(2, '0')
@@ -68,7 +79,13 @@ export default function FocusTimer({ sessions, onAddSession }) {
   const circumference = 2 * Math.PI * radius
   const strokeDashoffset = circumference - (progress / 100) * circumference
 
-  const todayMinutes = sessions.reduce((acc, s) => acc + s.minutes, 0)
+  // "আজকের সেশন লগ" — শুধু আজকের (local date) সেশন দেখাও।
+  // completedAt is a UTC ISO string, so parse it and compare LOCAL dates
+  // (string-slicing the ISO value would misclassify late-night sessions).
+  const todaySessions = sessions.filter(
+    (s) => dateKeyOf(s.completedAt) === todayKey()
+  )
+  const todayMinutes = todaySessions.reduce((acc, s) => acc + s.minutes, 0)
 
   return (
     <div className="grid gap-6 lg:grid-cols-5">
@@ -124,8 +141,8 @@ export default function FocusTimer({ sessions, onAddSession }) {
         </div>
 
         <div className="flex flex-col items-center justify-center py-4">
-          <div className="relative h-64 w-64 flex items-center justify-center">
-            <svg className="h-64 w-64 -rotate-90" viewBox="0 0 240 240">
+          <div className="relative h-52 w-52 sm:h-64 sm:w-64 flex items-center justify-center">
+            <svg className="h-52 w-52 sm:h-64 sm:w-64 -rotate-90" viewBox="0 0 240 240">
               <circle
                 cx="120"
                 cy="120"
@@ -152,7 +169,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
               <span className="text-xs uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1">
                 {isBreak ? 'Short Break' : 'Deep Study'}
               </span>
-              <span className="text-5xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white">
+              <span className="text-4xl sm:text-5xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white">
                 {mins}:{secs}
               </span>
               <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold font-bn mt-2 max-w-[160px] truncate">
@@ -225,12 +242,12 @@ export default function FocusTimer({ sessions, onAddSession }) {
         </div>
 
         <div className="space-y-2.5 overflow-y-auto max-h-[380px] pr-1">
-          {sessions.length === 0 ? (
+          {todaySessions.length === 0 ? (
             <p className="text-sm text-slate-500 font-bn text-center py-10">
               এখনও কোনো ফোকাস সেশন লগ করা হয়নি। আজকের প্রথম ২৫ মিনিট শুরু করো!
             </p>
           ) : (
-            sessions
+            todaySessions
               .slice()
               .reverse()
               .map((s) => (

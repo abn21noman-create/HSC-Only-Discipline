@@ -1,10 +1,16 @@
 import { isSupabaseConfigured, supabase } from './supabase'
+import { todayKey } from './date'
 
 const canSync = (user) => Boolean(isSupabaseConfigured && supabase && user?.id)
 
+// Only rows with a real cloud (uuid) id can be updated/deleted remotely.
+// Locally generated ids (t-..., r-...) have not been synced yet.
+const isCloudId = (id) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))
+
 export async function fetchCloudSnapshot(user) {
   if (!canSync(user)) return null
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayKey()
 
   try {
     const [tasksRes, syllabusRes, sessionsRes, commitRes] = await Promise.all([
@@ -38,6 +44,8 @@ export async function fetchCloudSnapshot(user) {
           subject: t.subject,
           durationMin: t.duration_min ?? 45,
           completed: Boolean(t.completed),
+          taskDate: t.task_date ?? null,
+          missed: false,
         }))
 
     const syllabusProgress = syllabusRes.error
@@ -76,7 +84,7 @@ export async function fetchCloudSnapshot(user) {
 export async function syncAddTask(user, task) {
   if (!canSync(user)) return null
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('daily_tasks')
       .insert({
         user_id: user.id,
@@ -84,9 +92,11 @@ export async function syncAddTask(user, task) {
         subject: task.subject,
         duration_min: task.durationMin ?? 45,
         completed: Boolean(task.completed),
+        task_date: task.taskDate || todayKey(),
       })
       .select()
       .single()
+    if (error) return null
     return data
   } catch {
     return null
@@ -94,7 +104,7 @@ export async function syncAddTask(user, task) {
 }
 
 export async function syncToggleTask(user, taskId, completed) {
-  if (!canSync(user) || String(taskId).startsWith('t-')) return
+  if (!canSync(user) || !isCloudId(taskId)) return
   try {
     await supabase
       .from('daily_tasks')
@@ -107,7 +117,7 @@ export async function syncToggleTask(user, taskId, completed) {
 }
 
 export async function syncDeleteTask(user, taskId) {
-  if (!canSync(user) || String(taskId).startsWith('t-')) return
+  if (!canSync(user) || !isCloudId(taskId)) return
   try {
     await supabase
       .from('daily_tasks')
@@ -153,7 +163,7 @@ export async function syncFocusSession(user, session) {
 
 export async function syncCommitment(user, { pledgeSigned, checkedRules, reflection }) {
   if (!canSync(user)) return
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayKey()
   try {
     await supabase.from('commitment_logs').upsert(
       {

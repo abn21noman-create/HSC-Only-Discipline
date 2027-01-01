@@ -1,6 +1,30 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { X, Mail, Lock, User, LogOut, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
+
+// Translate common Supabase auth errors so a Bangla UI never shows raw English
+function translateAuthError(message) {
+  const m = String(message || '').toLowerCase()
+  if (m.includes('invalid login credentials')) {
+    return 'ইমেইল বা পাসওয়ার্ড ভুল হয়েছে। আবার চেষ্টা করুন।'
+  }
+  if (m.includes('email not confirmed')) {
+    return 'ইমেইলটি এখনও ভেরিফাই হয়নি — ইনবক্সে পাঠানো লিংকে ক্লিক করুন।'
+  }
+  if (m.includes('already registered')) {
+    return 'এই ইমেইলে আগেই অ্যাকাউন্ট আছে — লগইন করুন।'
+  }
+  if (m.includes('at least 6 characters')) {
+    return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'
+  }
+  if (m.includes('rate limit')) {
+    return 'অনেকবার চেষ্টা হয়ে গেছে — একটু পরে আবার করুন।'
+  }
+  if (m.includes('unable to validate email') || m.includes('invalid email')) {
+    return 'ইমেইল ঠিকানাটি সঠিক নয়।'
+  }
+  return message
+}
 
 export default function AuthModal({ isOpen, onClose, user }) {
   const [mode, setMode] = useState('login')
@@ -10,6 +34,16 @@ export default function AuthModal({ isOpen, onClose, user }) {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
+
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [isOpen, onClose])
 
   if (!isOpen) return null
 
@@ -45,7 +79,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
         setTimeout(() => onClose(), 800)
       }
     } catch (err) {
-      setError(err.message || 'কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন।')
+      setError(translateAuthError(err.message) || 'কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন।')
     } finally {
       setLoading(false)
     }
@@ -60,8 +94,17 @@ export default function AuthModal({ isOpen, onClose, user }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+      >
         <div className="flex items-center justify-between mb-5">
           <div>
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">

@@ -15,7 +15,9 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import { HSC_SUBJECTS } from '../data/syllabus'
+import { BUILTIN_MCQS } from '../data/questions'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { sanitizeMcqList } from '../lib/mcq'
 
 const DURATIONS = [1, 3, 5, 10, 15]
 
@@ -59,12 +61,14 @@ export default function LiveExamRoom() {
   }, [phase])
 
   const customMcqs = useMemo(() => {
+    // Built-in textbook MCQs are always available for live exams,
+    // merged with the student's own saved questions.
     try {
       const raw = localStorage.getItem('hsc2028_custom_mcqs')
-      const parsed = raw ? JSON.parse(raw) : []
-      return Array.isArray(parsed) ? parsed : []
+      const userMcqs = sanitizeMcqList(raw ? JSON.parse(raw) : [])
+      return [...BUILTIN_MCQS, ...userMcqs]
     } catch {
-      return []
+      return [...BUILTIN_MCQS]
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mcqVersion])
@@ -93,6 +97,20 @@ export default function LiveExamRoom() {
   const [leaderboard, setLeaderboard] = useState([])
   const channelRef = useRef(null)
   const myIdRef = useRef(`u-${Math.random().toString(36).slice(2, 9)}`)
+  // Exam broadcast bookkeeping: lets the host re-send the running exam to
+  // late joiners, and lets every receiver ignore duplicate broadcasts
+  // (idempotent via examId).
+  const phaseRef = useRef(phase)
+  const isHostRef = useRef(isHost)
+  const lastExamPayloadRef = useRef(null)
+  const myExamIdRef = useRef(null)
+  // For the deadline-based exam clock
+  const startedAtRef = useRef(startedAt)
+  const examDurationRef = useRef(durationMin)
+  phaseRef.current = phase
+  isHostRef.current = isHost
+  startedAtRef.current = startedAt
+  examDurationRef.current = durationMin
 
   // Exam state
   const [currentIdx, setCurrentIdx] = useState(0)
@@ -163,8 +181,25 @@ export default function LiveExamRoom() {
           // ignore presence sync errors
         }
       })
+      .on('presence', { event: 'join' }, () => {
+        // A late joiner never saw the original start_exam broadcast. If I am
+        // the host and an exam is running, resend it — receivers dedupe via
+        // examId, so this is a no-op for everyone already in the exam.
+        if (!isHostRef.current || phaseRef.current !== 'exam') return
+        const payload = lastExamPayloadRef.current
+        if (!payload) return
+        Promise.resolve(
+          channelRef.current?.send({ type: 'broadcast', event: 'start_exam', payload })
+        ).catch(() => {
+          // ignore broadcast failures
+        })
+      })
       .on('broadcast', { event: 'start_exam' }, ({ payload }) => {
         try {
+          if (!payload) return
+          // Ignore duplicate/echo broadcasts of the same exam run
+          if (payload.examId && payload.examId === myExamIdRef.current) return
+          myExamIdRef.current = payload.examId ?? null
           if (payload?.durationMin) {
             setDurationMin(payload.durationMin)
             setTimeLeft(payload.durationMin * 60)
@@ -187,10 +222,9 @@ export default function LiveExamRoom() {
           if (!payload?.id) return
           setLeaderboard((prev) => {
             const filtered = prev.filter((r) => r.id !== payload.id)
-            return [...filtered, payload].sort((a, b) => {
-              if (b.score !== a.score) return b.score - a.score
-              return a.timeSec - b.timeSec
-            })
+            return [...filtered, payload].sort(
+              (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
+            )
           })
         } catch {
           // ignore score submission errors
@@ -217,21 +251,25 @@ export default function LiveExamRoom() {
   // never calls a stale closure when auto-submitting at 0.
   const handleSubmitExamRef = useRef(() => {})
 
-  // Countdown timer during exam
+  // Countdown timer during exam — computed from a fixed deadline (exam start
+  // + duration) so interval drift and background-tab throttling cannot give
+  // anyone extra time. Pure updater — no side effects inside.
   useEffect(() => {
     if (phase !== 'exam') return
+    const deadline =
+      (startedAtRef.current ?? Date.now()) + examDurationRef.current * 60 * 1000
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer)
-          handleSubmitExamRef.current()
-          return 0
-        }
-        return prev - 1
-      })
-    }, 1000)
+      const remain = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      setTimeLeft(remain)
+    }, 500)
     return () => clearInterval(timer)
   }, [phase])
+
+  // Auto-submit exactly once when the clock hits 0 during the exam
+  useEffect(() => {
+    if (phase !== 'exam' || timeLeft > 0) return
+    handleSubmitExamRef.current()
+  }, [phase, timeLeft])
 
   // Anti-cheat tab switch detection
   useEffect(() => {
@@ -277,10 +315,17 @@ export default function LiveExamRoom() {
     const pool = folderMap[selectedFolder] || availableInFolder
     if (pool.length === 0) return
     const count = Math.min(Math.max(1, Number(questionCount) || pool.length), pool.length)
-    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count)
+    // Fisher–Yates shuffle (unbiased, unlike sort-by-random)
+    const shuffled = [...pool]
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+    }
+    const chosen = shuffled.slice(0, count)
     const chosenSubject = selectedFolder || subject
+    const examId = Date.now()
 
-    setExamQuestions(shuffled)
+    setExamQuestions(chosen)
     setSubject(chosenSubject)
     setAnswers({})
     setCurrentIdx(0)
@@ -288,11 +333,20 @@ export default function LiveExamRoom() {
     setTimeLeft(durationMin * 60)
     setStartedAt(Date.now())
     setPhase('exam')
+    // Fresh round: clear the previous round's leaderboard so old scores
+    // never mix with the new exam's results.
+    setLeaderboard([])
+    myExamIdRef.current = examId
+    lastExamPayloadRef.current = { durationMin, subject: chosenSubject, questions: chosen, examId }
 
-    channelRef.current?.send({
-      type: 'broadcast',
-      event: 'start_exam',
-      payload: { durationMin, subject: chosenSubject, questions: shuffled },
+    Promise.resolve(
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'start_exam',
+        payload: lastExamPayloadRef.current,
+      })
+    ).catch(() => {
+      // ignore broadcast failures (e.g. local practice mode)
     })
   }
 
@@ -307,30 +361,28 @@ export default function LiveExamRoom() {
       tabWarnings,
     }
 
-    setLeaderboard((prev) => {
-      const filtered = prev.filter((r) => r.id !== entry.id)
-      const nextBoard = [...filtered, entry].sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score
-        return a.timeSec - b.timeSec
-      })
-      // Save/update this room's leaderboard in history so it can be viewed later
-      setExamHistory((hist) => {
-        const record = {
-          roomCode: activeRoom,
-          subject,
-          date: new Date().toLocaleDateString('bn-BD'),
-          leaderboard: nextBoard,
-        }
-        const rest = hist.filter((h) => h.roomCode !== activeRoom)
-        return [record, ...rest].slice(0, 10)
-      })
-      return nextBoard
-    })
+    const nextBoard = [...leaderboard.filter((r) => r.id !== entry.id), entry].sort(
+      (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
+    )
+    setLeaderboard(nextBoard)
 
-    channelRef.current?.send({
-      type: 'broadcast',
-      event: 'submit_score',
-      payload: entry,
+    // Save/update this room's leaderboard in history so it can be viewed later
+    const record = {
+      roomCode: activeRoom,
+      subject,
+      date: new Date().toLocaleDateString('bn-BD'),
+      leaderboard: nextBoard,
+    }
+    setExamHistory((hist) => [record, ...hist.filter((h) => h.roomCode !== activeRoom)].slice(0, 10))
+
+    Promise.resolve(
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'submit_score',
+        payload: entry,
+      })
+    ).catch(() => {
+      // ignore broadcast failures (e.g. local practice mode)
     })
 
     setPhase('result')
@@ -351,7 +403,13 @@ export default function LiveExamRoom() {
 
   const copyCode = () => {
     if (!activeRoom) return
-    navigator.clipboard?.writeText(activeRoom)
+    try {
+      Promise.resolve(navigator.clipboard?.writeText(activeRoom)).catch(() => {
+        // clipboard may be unavailable over plain http
+      })
+    } catch {
+      // ignore clipboard errors
+    }
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }
@@ -360,7 +418,9 @@ export default function LiveExamRoom() {
   const secs = String(timeLeft % 60).padStart(2, '0')
   const currentQ = activeQuestions[currentIdx] || activeQuestions[0]
   const answeredCount = Object.keys(answers).length
-  const accuracy = Math.round((score / activeQuestions.length) * 100)
+  const accuracy = activeQuestions.length
+    ? Math.round((score / activeQuestions.length) * 100)
+    : 0
 
   return (
     <div className="space-y-6">
@@ -692,6 +752,7 @@ export default function LiveExamRoom() {
             </div>
 
             {/* Active Question Card */}
+            {currentQ ? (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5">
               <p className="text-base font-bold text-slate-900 dark:text-white mb-4">
                 প্রশ্ন {currentIdx + 1}: {currentQ.q}
@@ -741,6 +802,11 @@ export default function LiveExamRoom() {
                 </button>
               </div>
             </div>
+            ) : (
+              <div className="rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 p-5 text-sm font-semibold text-amber-800 dark:text-amber-300">
+                কোনো প্রশ্ন পাওয়া যায়নি। সাবমিট করে রুম ছেড়ে যান।
+              </div>
+            )}
           </div>
         )}
 
@@ -831,7 +897,7 @@ export default function LiveExamRoom() {
                           {idx + 1}. {item.q}
                         </p>
                         <p className="text-xs mt-1 text-slate-600 dark:text-slate-400">
-                          সঠিক উত্তর: <strong className="text-emerald-700 dark:text-emerald-400">{item.options[item.answer]}</strong>
+                          সঠিক উত্তর: <strong className="text-emerald-700 dark:text-emerald-400">{item.options?.[item.answer] ?? '—'}</strong>
                           {chosen !== undefined && chosen !== item.answer && (
                             <>
                               {' '}• তোমার উত্তর:{' '}
@@ -839,6 +905,11 @@ export default function LiveExamRoom() {
                             </>
                           )}
                         </p>
+                        {item.explanation && (
+                          <p className="text-xs mt-1.5 text-slate-500 dark:text-slate-400 leading-relaxed">
+                            💡 {item.explanation}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>

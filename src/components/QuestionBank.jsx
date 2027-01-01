@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { FileQuestion, Plus, Trash2, CheckCircle2, BookOpen } from 'lucide-react'
 import { HSC_SUBJECTS } from '../data/syllabus'
+import { BUILTIN_MCQS } from '../data/questions'
+import { sanitizeCqList, sanitizeMcqList } from '../lib/mcq'
 
 const MCQ_KEY = 'hsc2028_custom_mcqs'
 const CQ_KEY = 'hsc2028_custom_cqs'
@@ -18,8 +20,9 @@ function loadList(key) {
 export default function QuestionBank() {
   const [type, setType] = useState('mcq')
   const [filterSubject, setFilterSubject] = useState('all')
-  const [mcqs, setMcqs] = useState(() => loadList(MCQ_KEY))
-  const [cqs, setCqs] = useState(() => loadList(CQ_KEY))
+  // Sanitized: corrupted localStorage entries are dropped, never rendered
+  const [mcqs, setMcqs] = useState(() => sanitizeMcqList(loadList(MCQ_KEY)))
+  const [cqs, setCqs] = useState(() => sanitizeCqList(loadList(CQ_KEY)))
 
   // MCQ Form
   const [subject, setSubject] = useState(HSC_SUBJECTS[0].name)
@@ -60,7 +63,7 @@ export default function QuestionBank() {
     e.preventDefault()
     if (!question.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return
     const item = {
-      id: `mcq-${Date.now()}`,
+      id: `mcq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       subject,
       chapter: chapter.trim() || 'সাধারণ',
       q: question.trim(),
@@ -80,7 +83,7 @@ export default function QuestionBank() {
     e.preventDefault()
     if (!cqStem.trim()) return
     const item = {
-      id: `cq-${Date.now()}`,
+      id: `cq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       subject,
       chapter: chapter.trim() || 'সাধারণ',
       stem: cqStem.trim(),
@@ -99,7 +102,9 @@ export default function QuestionBank() {
     setCqGh('')
   }
 
-  const filteredMcqs = filterSubject === 'all' ? mcqs : mcqs.filter((m) => m.subject === filterSubject)
+  // Built-in textbook MCQs always appear alongside the student's own ones
+  const allMcqs = useMemo(() => [...BUILTIN_MCQS, ...mcqs], [mcqs])
+  const filteredMcqs = filterSubject === 'all' ? allMcqs : allMcqs.filter((m) => m.subject === filterSubject)
   const filteredCqs = filterSubject === 'all' ? cqs : cqs.filter((c) => c.subject === filterSubject)
 
   return (
@@ -126,7 +131,7 @@ export default function QuestionBank() {
                   : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              MCQ ({mcqs.length})
+              MCQ ({allMcqs.length})
             </button>
             <button
               type="button"
@@ -319,7 +324,7 @@ export default function QuestionBank() {
 
         {type === 'mcq' ? (
           filteredMcqs.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-8">এখনও কোনো MCQ যোগ করা হয়নি।</p>
+            <p className="text-sm text-slate-500 text-center py-8">কোনো MCQ পাওয়া যায়নি — নিজের প্রশ্ন যোগ করো!</p>
           ) : (
             <div className="space-y-3">
               {filteredMcqs.map((m, idx) => (
@@ -332,16 +337,24 @@ export default function QuestionBank() {
                       <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
                         {m.subject} • {m.chapter}
                       </span>
+                      {m.builtin && (
+                        <span className="ml-2 rounded-full bg-violet-50 dark:bg-violet-500/15 border border-violet-200 dark:border-violet-500/30 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300 align-middle">
+                          বিল্ট-ইন
+                        </span>
+                      )}
                       <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1">
                         {idx + 1}. {m.q}
                       </p>
                     </div>
-                    <button
-                      onClick={() => setMcqs((prev) => prev.filter((x) => x.id !== m.id))}
-                      className="p-1.5 text-slate-400 hover:text-rose-500 transition"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {!m.builtin && (
+                      <button
+                        onClick={() => setMcqs((prev) => prev.filter((x) => x.id !== m.id))}
+                        className="p-1.5 text-slate-400 hover:text-rose-500 transition"
+                        aria-label="প্রশ্ন ডিলিট করুন"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                   <div className="grid gap-1.5 sm:grid-cols-2 mt-3 text-xs">
                     {m.options.map((opt, oi) => (
@@ -358,6 +371,11 @@ export default function QuestionBank() {
                       </div>
                     ))}
                   </div>
+                  {m.explanation && (
+                    <p className="mt-2.5 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                      💡 {m.explanation}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

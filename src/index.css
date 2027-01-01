@@ -38,6 +38,69 @@ html:not(.dark) .border-slate-200\/80 {
   font-family: 'Hind Siliguri', 'Inter', system-ui, sans-serif;
 }
 
+/* ---------- Mobile & polish layer ---------- */
+
+/* Smooth page feel */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Remove grey tap flash on mobile buttons and kill the 300ms tap delay */
+button,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* Visible keyboard-focus ring for accessibility (mouse clicks stay clean) */
+:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* View transition: plays whenever a section becomes visible (mounting a
+   conditional view or toggling a persistent one from display:none) */
+@keyframes pageIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.page-enter {
+  animation: pageIn 0.28s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .page-enter {
+    animation: none;
+  }
+}
+
+/* iOS Safari auto-zooms into any input smaller than 16px on focus —
+   force 16px form text on phones so focusing a field never zooms the page */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* iPhone home-indicator: keep sidebar/footer content clear of it */
+@supports (padding: env(safe-area-inset-bottom)) {
+  aside {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
 /* Custom subtle scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
