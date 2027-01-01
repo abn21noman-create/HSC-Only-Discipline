@@ -112,6 +112,12 @@ export default function LiveExamRoom() {
   const [questionCount, setQuestionCount] = useState(5)
   const [examQuestions, setExamQuestions] = useState(SAMPLE_QUESTIONS)
 
+  // Get the available questions in the currently selected folder
+  const availableInFolder = useMemo(() => {
+    if (selectedFolder === 'demo') return SAMPLE_QUESTIONS
+    return folderMap[selectedFolder] || SAMPLE_QUESTIONS
+  }, [selectedFolder, folderMap])
+
   // Realtime state
   const [participants, setParticipants] = useState([])
   const [leaderboard, setLeaderboard] = useState([])
