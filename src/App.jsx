@@ -51,8 +51,10 @@ const getTodayKey = todayKey
 // "missed" flag against the given day. Used for both localStorage loads and
 // cloud hydration so the two behave identically.
 function normalizeTasks(rawTasks, today) {
-  return (rawTasks ?? DEFAULT_TASKS)
-    .filter((t) => !t || !t.completed || !t.taskDate || t.taskDate === today)
+  const list = Array.isArray(rawTasks) ? rawTasks : DEFAULT_TASKS
+  return list
+    .filter(Boolean) // corrupted entries (null/undefined) must not crash the UI
+    .filter((t) => !t.completed || !t.taskDate || t.taskDate === today)
     .map((t) => {
       if (!t.taskDate) return { ...t, taskDate: today, missed: Boolean(t.missed) }
       if (t.taskDate < today && !t.completed) return { ...t, missed: true }
@@ -135,24 +137,117 @@ export default function App() {
     }
   }, [])
 
-  // Live hydrate from Supabase when user logs in
+  // Live hydrate from Supabase when user logs in.
+  // MERGE strategy: the cloud is the source of truth for existing rows, but
+  // any local-only work (created offline / before login) is kept and pushed
+  // up — so signing in never wipes offline progress.
   useEffect(() => {
     if (!user) return
     let active = true
     fetchCloudSnapshot(user)
-      .then((snap) => {
+      .then(async (snap) => {
         if (!active || !snap) return
-        if (snap.tasks && snap.tasks.length > 0) {
-          setTasks(normalizeTasks(snap.tasks, getTodayKey()))
+        const today = getTodayKey()
+
+        // --- Tasks: union by title+date (routine copies deduped) ---
+        if (Array.isArray(snap.tasks)) {
+          if (snap.tasks.length > 0) {
+            const routineTitles = new Set(FINAL_DAILY_ROUTINE.map((i) => i.title))
+            const seenRoutine = new Set()
+            const cloudTasks = normalizeTasks(snap.tasks, today).filter((t) => {
+              if (!routineTitles.has(t.title)) return true
+              const key = `${t.title}|${t.taskDate}`
+              if (seenRoutine.has(key)) return false // legacy duplicates from old routine loader
+              seenRoutine.add(key)
+              return true
+            })
+            const cloudKeys = new Set(cloudTasks.map((t) => `${t.title}|${t.completed}|${t.taskDate}`))
+            const localOnly = tasksRef.current.filter(
+              (t) =>
+                t &&
+                (!t.completed || t.taskDate === today) &&
+                !cloudKeys.has(`${t.title}|${t.completed}|${t.taskDate}`)
+            )
+            const syncedLocal = await Promise.all(
+              localOnly.map(async (t) => {
+                const row = await syncAddTask(user, t)
+                return row?.id ? { ...t, id: row.id } : t
+              })
+            )
+            if (!active) return
+            setTasks([...syncedLocal, ...cloudTasks])
+          } else {
+            // Empty cloud (fresh account): push local tasks up so nothing is lost.
+            const localOnly = tasksRef.current.filter(
+              (t) => t && (!t.completed || t.taskDate === today)
+            )
+            const syncedLocal = await Promise.all(
+              localOnly.map(async (t) => {
+                const row = await syncAddTask(user, t)
+                return row?.id ? { ...t, id: row.id } : t
+              })
+            )
+            if (!active) return
+            if (syncedLocal.length > 0) setTasks(syncedLocal)
+          }
         }
+
+        // --- Syllabus progress: most advanced status wins, then push back ---
+        const RANK = { not_started: 0, in_progress: 1, completed: 2, revision: 3 }
+        const localProgress = syllabusProgressRef.current || {}
         if (snap.syllabusProgress && Object.keys(snap.syllabusProgress).length > 0) {
-          setSyllabusProgress(snap.syllabusProgress)
+          const merged = { ...localProgress }
+          Object.entries(snap.syllabusProgress).forEach(([chapterId, status]) => {
+            if ((RANK[status] ?? 0) > (RANK[merged[chapterId]] ?? -1)) {
+              merged[chapterId] = status
+            }
+          })
+          setSyllabusProgress(merged)
+          Object.entries(localProgress).forEach(([chapterId, status]) => {
+            if ((RANK[status] ?? 0) > (RANK[snap.syllabusProgress[chapterId]] ?? -1)) {
+              syncChapterStatus(user, chapterId, status)
+            }
+          })
+        } else if (Object.keys(localProgress).length > 0) {
+          // Cloud empty: push all local progress up.
+          Object.entries(localProgress).forEach(([chapterId, status]) => {
+            if (status && status !== 'not_started') {
+              syncChapterStatus(user, chapterId, status)
+            }
+          })
         }
-        if (snap.sessions && snap.sessions.length > 0) setSessions(snap.sessions)
+
+        // --- Focus sessions: union; local-only ones get pushed up ---
+        if (Array.isArray(snap.sessions) && snap.sessions.length > 0) {
+          const keyOf = (s) => `${s.subject}|${s.minutes}|${s.completedAt}`
+          const cloudKeys = new Set(snap.sessions.map(keyOf))
+          const localExtra = (sessionsRef.current || []).filter((s) => !cloudKeys.has(keyOf(s)))
+          localExtra.forEach((s) => syncFocusSession(user, s))
+          if (localExtra.length > 0) {
+            setSessions((prev) => {
+              const prevKeys = new Set(prev.map(keyOf))
+              return [...prev, ...snap.sessions.filter((s) => !prevKeys.has(keyOf(s)))]
+            })
+          }
+        }
+
+        // --- Commitment: union rules, OR the pledge, keep local reflection ---
         if (snap.commitment) {
-          setPledgeSigned(snap.commitment.pledgeSigned)
-          setCheckedRules(snap.commitment.checkedRules)
-          setReflection(snap.commitment.reflection)
+          const mergedPledge = pledgeSignedRef.current || Boolean(snap.commitment.pledgeSigned)
+          const mergedRules = Array.from(
+            new Set([...(checkedRulesRef.current || []), ...(snap.commitment.checkedRules || [])])
+          )
+          const mergedReflection = (reflectionRef.current || '').trim()
+            ? reflectionRef.current
+            : snap.commitment.reflection || ''
+          setPledgeSigned(mergedPledge)
+          setCheckedRules(mergedRules)
+          setReflection(mergedReflection)
+          syncCommitment(user, {
+            pledgeSigned: mergedPledge,
+            checkedRules: mergedRules,
+            reflection: mergedReflection,
+          })
         }
       })
       .catch(() => {
@@ -164,18 +259,31 @@ export default function App() {
   }, [user])
 
   const [tasks, setTasks] = useState(() => normalizeTasks(saved?.tasks, getTodayKey()))
-  const [syllabusProgress, setSyllabusProgress] = useState(saved?.syllabusProgress ?? {})
-  const [sessions, setSessions] = useState(saved?.sessions ?? [])
-  const [checkedRules, setCheckedRules] = useState(saved?.checkedRules ?? [])
+  const [syllabusProgress, setSyllabusProgress] = useState(
+    saved?.syllabusProgress && typeof saved.syllabusProgress === 'object' ? saved.syllabusProgress : {}
+  )
+  const [sessions, setSessions] = useState(() =>
+    Array.isArray(saved?.sessions) ? saved.sessions : []
+  )
+  const [checkedRules, setCheckedRules] = useState(() =>
+    Array.isArray(saved?.checkedRules) ? saved.checkedRules : []
+  )
   const [pledgeSigned, setPledgeSigned] = useState(saved?.pledgeSigned ?? false)
   const [reflection, setReflection] = useState(saved?.reflection ?? '')
   const pledgeSignedRef = useRef(pledgeSigned)
   const reflectionRef = useRef(reflection)
   const checkedRulesRef = useRef(checkedRules)
   const reflectionSyncTimerRef = useRef(null)
+  // Latest-value refs used by the cloud-merge hydration effect
+  const tasksRef = useRef(tasks)
+  const sessionsRef = useRef(sessions)
+  const syllabusProgressRef = useRef(syllabusProgress)
   useEffect(() => { pledgeSignedRef.current = pledgeSigned }, [pledgeSigned])
   useEffect(() => { reflectionRef.current = reflection }, [reflection])
   useEffect(() => { checkedRulesRef.current = checkedRules }, [checkedRules])
+  useEffect(() => { tasksRef.current = tasks })
+  useEffect(() => { sessionsRef.current = sessions })
+  useEffect(() => { syllabusProgressRef.current = syllabusProgress })
   // Clear any pending debounced reflection sync on unmount
   useEffect(() => () => clearTimeout(reflectionSyncTimerRef.current), [])
   const [streak, setStreak] = useState(() => {
@@ -782,9 +890,16 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'live' && <LiveExamRoom />}
+          {/* Stateful views stay mounted (hidden via CSS) so a running exam
+              room, focus timer, or half-filled question form survives
+              navigating between tabs. */}
+          <div style={activeTab === 'live' ? undefined : { display: 'none' }}>
+            <LiveExamRoom />
+          </div>
 
-          {activeTab === 'questions' && <QuestionBank />}
+          <div style={activeTab === 'questions' ? undefined : { display: 'none' }}>
+            <QuestionBank />
+          </div>
 
           {activeTab === 'syllabus' && (
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
@@ -795,14 +910,15 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'focus' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-              <FocusTimer
-                sessions={sessions}
-                onAddSession={handleAddSession}
-              />
-            </div>
-          )}
+          <div
+            className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm"
+            style={activeTab === 'focus' ? undefined : { display: 'none' }}
+          >
+            <FocusTimer
+              sessions={sessions}
+              onAddSession={handleAddSession}
+            />
+          </div>
 
           {activeTab === 'commitment' && (
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">

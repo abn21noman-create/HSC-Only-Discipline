@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FileQuestion, Plus, Trash2, CheckCircle2, BookOpen } from 'lucide-react'
 import { HSC_SUBJECTS } from '../data/syllabus'
+import { sanitizeCqList, sanitizeMcqList } from '../lib/mcq'
 
 const MCQ_KEY = 'hsc2028_custom_mcqs'
 const CQ_KEY = 'hsc2028_custom_cqs'
@@ -18,8 +19,9 @@ function loadList(key) {
 export default function QuestionBank() {
   const [type, setType] = useState('mcq')
   const [filterSubject, setFilterSubject] = useState('all')
-  const [mcqs, setMcqs] = useState(() => loadList(MCQ_KEY))
-  const [cqs, setCqs] = useState(() => loadList(CQ_KEY))
+  // Sanitized: corrupted localStorage entries are dropped, never rendered
+  const [mcqs, setMcqs] = useState(() => sanitizeMcqList(loadList(MCQ_KEY)))
+  const [cqs, setCqs] = useState(() => sanitizeCqList(loadList(CQ_KEY)))
 
   // MCQ Form
   const [subject, setSubject] = useState(HSC_SUBJECTS[0].name)

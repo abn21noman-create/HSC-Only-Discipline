@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { HSC_SUBJECTS } from '../data/syllabus'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { sanitizeMcqList } from '../lib/mcq'
 
 const DURATIONS = [1, 3, 5, 10, 15]
 
@@ -61,19 +62,7 @@ export default function LiveExamRoom() {
   const customMcqs = useMemo(() => {
     try {
       const raw = localStorage.getItem('hsc2028_custom_mcqs')
-      const parsed = raw ? JSON.parse(raw) : []
-      // Drop malformed entries so bad data can never crash the exam room
-      if (!Array.isArray(parsed)) return []
-      return parsed.filter(
-        (q) =>
-          q &&
-          typeof q.q === 'string' &&
-          Array.isArray(q.options) &&
-          q.options.length >= 2 &&
-          Number.isInteger(q.answer) &&
-          q.answer >= 0 &&
-          q.answer < q.options.length
-      )
+      return sanitizeMcqList(raw ? JSON.parse(raw) : [])
     } catch {
       return []
     }
@@ -104,6 +93,15 @@ export default function LiveExamRoom() {
   const [leaderboard, setLeaderboard] = useState([])
   const channelRef = useRef(null)
   const myIdRef = useRef(`u-${Math.random().toString(36).slice(2, 9)}`)
+  // Exam broadcast bookkeeping: lets the host re-send the running exam to
+  // late joiners, and lets every receiver ignore duplicate broadcasts
+  // (idempotent via examId).
+  const phaseRef = useRef(phase)
+  const isHostRef = useRef(isHost)
+  const lastExamPayloadRef = useRef(null)
+  const myExamIdRef = useRef(null)
+  phaseRef.current = phase
+  isHostRef.current = isHost
 
   // Exam state
   const [currentIdx, setCurrentIdx] = useState(0)
@@ -174,8 +172,25 @@ export default function LiveExamRoom() {
           // ignore presence sync errors
         }
       })
+      .on('presence', { event: 'join' }, () => {
+        // A late joiner never saw the original start_exam broadcast. If I am
+        // the host and an exam is running, resend it — receivers dedupe via
+        // examId, so this is a no-op for everyone already in the exam.
+        if (!isHostRef.current || phaseRef.current !== 'exam') return
+        const payload = lastExamPayloadRef.current
+        if (!payload) return
+        Promise.resolve(
+          channelRef.current?.send({ type: 'broadcast', event: 'start_exam', payload })
+        ).catch(() => {
+          // ignore broadcast failures
+        })
+      })
       .on('broadcast', { event: 'start_exam' }, ({ payload }) => {
         try {
+          if (!payload) return
+          // Ignore duplicate/echo broadcasts of the same exam run
+          if (payload.examId && payload.examId === myExamIdRef.current) return
+          myExamIdRef.current = payload.examId ?? null
           if (payload?.durationMin) {
             setDurationMin(payload.durationMin)
             setTimeLeft(payload.durationMin * 60)
@@ -286,10 +301,17 @@ export default function LiveExamRoom() {
     const pool = folderMap[selectedFolder] || availableInFolder
     if (pool.length === 0) return
     const count = Math.min(Math.max(1, Number(questionCount) || pool.length), pool.length)
-    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, count)
+    // Fisher–Yates shuffle (unbiased, unlike sort-by-random)
+    const shuffled = [...pool]
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+    }
+    const chosen = shuffled.slice(0, count)
     const chosenSubject = selectedFolder || subject
+    const examId = Date.now()
 
-    setExamQuestions(shuffled)
+    setExamQuestions(chosen)
     setSubject(chosenSubject)
     setAnswers({})
     setCurrentIdx(0)
@@ -297,12 +319,14 @@ export default function LiveExamRoom() {
     setTimeLeft(durationMin * 60)
     setStartedAt(Date.now())
     setPhase('exam')
+    myExamIdRef.current = examId
+    lastExamPayloadRef.current = { durationMin, subject: chosenSubject, questions: chosen, examId }
 
     Promise.resolve(
       channelRef.current?.send({
         type: 'broadcast',
         event: 'start_exam',
-        payload: { durationMin, subject: chosenSubject, questions: shuffled },
+        payload: lastExamPayloadRef.current,
       })
     ).catch(() => {
       // ignore broadcast failures (e.g. local practice mode)
@@ -377,7 +401,9 @@ export default function LiveExamRoom() {
   const secs = String(timeLeft % 60).padStart(2, '0')
   const currentQ = activeQuestions[currentIdx] || activeQuestions[0]
   const answeredCount = Object.keys(answers).length
-  const accuracy = Math.round((score / activeQuestions.length) * 100)
+  const accuracy = activeQuestions.length
+    ? Math.round((score / activeQuestions.length) * 100)
+    : 0
 
   return (
     <div className="space-y-6">
