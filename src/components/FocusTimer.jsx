@@ -18,6 +18,16 @@ export default function FocusTimer({ sessions, onAddSession }) {
   const [secondsLeft, setSecondsLeft] = useState(totalSeconds)
   const [running, setRunning] = useState(false)
   const intervalRef = useRef(null)
+  // Keep refs for values used inside the interval callback to avoid stale closures
+  const isBreakRef = useRef(isBreak)
+  const activeModeRef = useRef(activeMode)
+  const selectedSubjectRef = useRef(selectedSubject)
+  const onAddSessionRef = useRef(onAddSession)
+
+  useEffect(() => { isBreakRef.current = isBreak }, [isBreak])
+  useEffect(() => { activeModeRef.current = activeMode }, [activeMode])
+  useEffect(() => { selectedSubjectRef.current = selectedSubject }, [selectedSubject])
+  useEffect(() => { onAddSessionRef.current = onAddSession }, [onAddSession])
 
   useEffect(() => {
     setRunning(false)
@@ -31,12 +41,14 @@ export default function FocusTimer({ sessions, onAddSession }) {
         if (prev <= 1) {
           clearInterval(intervalRef.current)
           setRunning(false)
-          if (!isBreak) {
-            onAddSession({
+          // Use refs to get latest values without stale closure
+          if (!isBreakRef.current) {
+            const mode = activeModeRef.current
+            onAddSessionRef.current?.({
               id: `s-${Date.now()}`,
-              subject: selectedSubject,
-              minutes: activeMode.focusMin,
-              mode: activeMode.label,
+              subject: selectedSubjectRef.current,
+              minutes: mode.focusMin,
+              mode: mode.label,
               completedAt: new Date().toISOString(),
             })
           }
@@ -46,7 +58,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
       })
     }, 1000)
     return () => clearInterval(intervalRef.current)
-  }, [running, isBreak, activeMode, selectedSubject, onAddSession])
+  }, [running])
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0')
   const secs = String(secondsLeft % 60).padStart(2, '0')

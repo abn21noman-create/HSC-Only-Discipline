@@ -94,34 +94,54 @@ export default function App() {
     }
   }, [darkMode])
 
+  // Close mobile menu on Escape key
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    const onKey = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [mobileMenuOpen])
+
   useEffect(() => {
     if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data?.session?.user ?? null)
-    })
+    supabase.auth.getSession()
+      .then(({ data }) => setUser(data?.session?.user ?? null))
+      .catch(() => setUser(null))
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null)
     })
-    return () => listener?.subscription?.unsubscribe()
+    return () => {
+      try {
+        listener?.subscription?.unsubscribe()
+      } catch {
+        // ignore cleanup errors
+      }
+    }
   }, [])
 
   // Live hydrate from Supabase when user logs in
   useEffect(() => {
     if (!user) return
     let active = true
-    fetchCloudSnapshot(user).then((snap) => {
-      if (!active || !snap) return
-      if (snap.tasks && snap.tasks.length > 0) setTasks(snap.tasks)
-      if (snap.syllabusProgress && Object.keys(snap.syllabusProgress).length > 0) {
-        setSyllabusProgress(snap.syllabusProgress)
-      }
-      if (snap.sessions && snap.sessions.length > 0) setSessions(snap.sessions)
-      if (snap.commitment) {
-        setPledgeSigned(snap.commitment.pledgeSigned)
-        setCheckedRules(snap.commitment.checkedRules)
-        setReflection(snap.commitment.reflection)
-      }
-    })
+    fetchCloudSnapshot(user)
+      .then((snap) => {
+        if (!active || !snap) return
+        if (snap.tasks && snap.tasks.length > 0) setTasks(snap.tasks)
+        if (snap.syllabusProgress && Object.keys(snap.syllabusProgress).length > 0) {
+          setSyllabusProgress(snap.syllabusProgress)
+        }
+        if (snap.sessions && snap.sessions.length > 0) setSessions(snap.sessions)
+        if (snap.commitment) {
+          setPledgeSigned(snap.commitment.pledgeSigned)
+          setCheckedRules(snap.commitment.checkedRules)
+          setReflection(snap.commitment.reflection)
+        }
+      })
+      .catch(() => {
+        // silently ignore sync errors
+      })
     return () => {
       active = false
     }
@@ -163,6 +183,10 @@ export default function App() {
   const [checkedRules, setCheckedRules] = useState(saved?.checkedRules ?? ['r1', 'r4'])
   const [pledgeSigned, setPledgeSigned] = useState(saved?.pledgeSigned ?? false)
   const [reflection, setReflection] = useState(saved?.reflection ?? '')
+  const pledgeSignedRef = useRef(pledgeSigned)
+  const reflectionRef = useRef(reflection)
+  useEffect(() => { pledgeSignedRef.current = pledgeSigned }, [pledgeSigned])
+  useEffect(() => { reflectionRef.current = reflection }, [reflection])
   const [streak, setStreak] = useState(() => {
     try {
       const raw = localStorage.getItem('hsc2028_streak_info')
@@ -172,33 +196,21 @@ export default function App() {
     }
   })
 
-  // Streak logic: update count based on last active date
+  // Streak logic: run once on mount to check/correct streak based on last active date
+  // Uses functional update to avoid stale state; only runs on mount intentionally
   useEffect(() => {
     const today = getTodayKey()
-    const { count, lastDate } = streak
-
-    if (lastDate === today) {
-      // Already active today, no change
-      return
-    }
-
-    if (lastDate) {
-      const last = new Date(lastDate)
+    setStreak((prev) => {
+      if (prev.lastDate === today) return prev // Already active today
+      if (!prev.lastDate) return { count: 1, lastDate: today } // First time user
+      const last = new Date(prev.lastDate)
       const now = new Date(today)
       const diffDays = Math.round((now - last) / (1000 * 60 * 60 * 24))
-
-      if (diffDays === 1) {
-        // Consecutive day, increment streak
-        setStreak({ count: count + 1, lastDate: today })
-      } else if (diffDays > 1) {
-        // Missed a day, reset to 1
-        setStreak({ count: 1, lastDate: today })
-      }
-    } else {
-      // First time user
-      setStreak({ count: 1, lastDate: today })
-    }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+      if (diffDays === 1) return { count: prev.count + 1, lastDate: today }
+      if (diffDays > 1) return { count: 1, lastDate: today }
+      return prev
+    })
+  }, [])
 
   // Save streak to localStorage
   useEffect(() => {
@@ -312,14 +324,24 @@ export default function App() {
     syncChapterStatus(user, chapterId, status)
   }
 
-  const toggleRule = (ruleId) => {
-    setCheckedRules((prev) => {
-      const next = prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId]
-      markActiveToday()
-      syncCommitment(user, { pledgeSigned, checkedRules: next, reflection })
-      return next
-    })
-  }
+  const toggleRule = useCallback(
+    (ruleId) => {
+      setCheckedRules((prevRules) => {
+        const next = prevRules.includes(ruleId)
+          ? prevRules.filter((id) => id !== ruleId)
+          : [...prevRules, ruleId]
+        markActiveToday()
+        // Read latest pledgeSigned and reflection inside the updater via refs
+        syncCommitment(user, {
+          pledgeSigned: pledgeSignedRef.current,
+          checkedRules: next,
+          reflection: reflectionRef.current,
+        })
+        return next
+      })
+    },
+    [user, markActiveToday]
+  )
 
   const switchTab = (id) => {
     setActiveTab(id)

@@ -67,6 +67,26 @@ export default function LiveExamRoom() {
   const [copied, setCopied] = useState(false)
 
   // Custom Question Bank folders (loaded from localStorage)
+  // Use a version counter to force re-read when MCQs change
+  const [mcqVersion, setMcqVersion] = useState(0)
+
+  useEffect(() => {
+    // Refresh on mount and when entering lobby
+    setMcqVersion((v) => v + 1)
+    // Listen for storage changes from QuestionBank in another tab
+    const onStorage = (e) => {
+      if (e.key === 'hsc2028_custom_mcqs') setMcqVersion((v) => v + 1)
+    }
+    // Listen for custom event from QuestionBank in same tab
+    const onMcqsChanged = () => setMcqVersion((v) => v + 1)
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('hsc2028_mcqs_changed', onMcqsChanged)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('hsc2028_mcqs_changed', onMcqsChanged)
+    }
+  }, [phase])
+
   const customMcqs = useMemo(() => {
     try {
       const raw = localStorage.getItem('hsc2028_custom_mcqs')
@@ -75,7 +95,8 @@ export default function LiveExamRoom() {
     } catch {
       return []
     }
-  }, [phase])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mcqVersion])
 
   const folderMap = useMemo(() => {
     const map = {}
@@ -156,40 +177,56 @@ export default function LiveExamRoom() {
 
     channel
       .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState()
-        const list = Object.values(state)
-          .flat()
-          .map((p) => ({ id: p.id, name: p.name, isHost: p.isHost }))
-        setParticipants(list)
+        try {
+          const state = channel.presenceState()
+          const list = Object.values(state)
+            .flat()
+            .map((p) => ({ id: p.id, name: p.name, isHost: p.isHost }))
+          setParticipants(list)
+        } catch {
+          // ignore presence sync errors
+        }
       })
       .on('broadcast', { event: 'start_exam' }, ({ payload }) => {
-        if (payload?.durationMin) {
-          setDurationMin(payload.durationMin)
-          setTimeLeft(payload.durationMin * 60)
+        try {
+          if (payload?.durationMin) {
+            setDurationMin(payload.durationMin)
+            setTimeLeft(payload.durationMin * 60)
+          }
+          if (payload?.subject) setSubject(payload.subject)
+          if (Array.isArray(payload?.questions) && payload.questions.length > 0) {
+            setExamQuestions(payload.questions)
+          }
+          setAnswers({})
+          setCurrentIdx(0)
+          setTabWarnings(0)
+          setStartedAt(Date.now())
+          setPhase('exam')
+        } catch {
+          // ignore broadcast errors
         }
-        if (payload?.subject) setSubject(payload.subject)
-        if (Array.isArray(payload?.questions) && payload.questions.length > 0) {
-          setExamQuestions(payload.questions)
-        }
-        setAnswers({})
-        setCurrentIdx(0)
-        setTabWarnings(0)
-        setStartedAt(Date.now())
-        setPhase('exam')
       })
       .on('broadcast', { event: 'submit_score' }, ({ payload }) => {
-        if (!payload?.id) return
-        setLeaderboard((prev) => {
-          const filtered = prev.filter((r) => r.id !== payload.id)
-          return [...filtered, payload].sort((a, b) => {
-            if (b.score !== a.score) return b.score - a.score
-            return a.timeSec - b.timeSec
+        try {
+          if (!payload?.id) return
+          setLeaderboard((prev) => {
+            const filtered = prev.filter((r) => r.id !== payload.id)
+            return [...filtered, payload].sort((a, b) => {
+              if (b.score !== a.score) return b.score - a.score
+              return a.timeSec - b.timeSec
+            })
           })
-        })
+        } catch {
+          // ignore score submission errors
+        }
       })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
-          await channel.track(me)
+          try {
+            await channel.track(me)
+          } catch {
+            // ignore track errors
+          }
         }
       })
 
