@@ -41,6 +41,8 @@ export default function QuestionBank() {
   useEffect(() => {
     try {
       localStorage.setItem(MCQ_KEY, JSON.stringify(mcqs))
+      // Dispatch custom event so LiveExamRoom can refresh MCQs in same tab
+      window.dispatchEvent(new CustomEvent('hsc2028_mcqs_changed'))
     } catch {
       // ignore storage errors
     }
