@@ -19,6 +19,10 @@ export default function FocusTimer({ sessions, onAddSession }) {
   const [secondsLeft, setSecondsLeft] = useState(totalSeconds)
   const [running, setRunning] = useState(false)
   const intervalRef = useRef(null)
+  // Deadline-based countdown: immune to setInterval drift and background-tab
+  // throttling (a throttled mobile tab no longer stretches the session).
+  const deadlineRef = useRef(null)
+  const secondsLeftRef = useRef(secondsLeft)
   // Keep refs for values used inside the completion effect to avoid stale closures
   const isBreakRef = useRef(isBreak)
   const activeModeRef = useRef(activeMode)
@@ -29,6 +33,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
   useEffect(() => { activeModeRef.current = activeMode }, [activeMode])
   useEffect(() => { selectedSubjectRef.current = selectedSubject }, [selectedSubject])
   useEffect(() => { onAddSessionRef.current = onAddSession }, [onAddSession])
+  useEffect(() => { secondsLeftRef.current = secondsLeft })
 
   // Reset the countdown whenever the mode or focus/break phase changes
   useEffect(() => {
@@ -38,11 +43,13 @@ export default function FocusTimer({ sessions, onAddSession }) {
 
   useEffect(() => {
     if (!running) return
-    // Pure updater only — completion side effects live in the effect below,
-    // so StrictMode double-invocation can never log a session twice.
+    // Compute remaining time from a fixed deadline instead of decrementing a
+    // counter — paused/throttled tabs and interval drift cannot stretch it.
+    deadlineRef.current = Date.now() + secondsLeftRef.current * 1000
     intervalRef.current = setInterval(() => {
-      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1))
-    }, 1000)
+      const remain = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000))
+      setSecondsLeft(remain)
+    }, 500)
     return () => clearInterval(intervalRef.current)
   }, [running])
 

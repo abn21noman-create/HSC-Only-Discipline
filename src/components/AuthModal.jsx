@@ -2,6 +2,30 @@ import { useEffect, useState } from 'react'
 import { X, Mail, Lock, User, LogOut, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
+// Translate common Supabase auth errors so a Bangla UI never shows raw English
+function translateAuthError(message) {
+  const m = String(message || '').toLowerCase()
+  if (m.includes('invalid login credentials')) {
+    return 'ইমেইল বা পাসওয়ার্ড ভুল হয়েছে। আবার চেষ্টা করুন।'
+  }
+  if (m.includes('email not confirmed')) {
+    return 'ইমেইলটি এখনও ভেরিফাই হয়নি — ইনবক্সে পাঠানো লিংকে ক্লিক করুন।'
+  }
+  if (m.includes('already registered')) {
+    return 'এই ইমেইলে আগেই অ্যাকাউন্ট আছে — লগইন করুন।'
+  }
+  if (m.includes('at least 6 characters')) {
+    return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'
+  }
+  if (m.includes('rate limit')) {
+    return 'অনেকবার চেষ্টা হয়ে গেছে — একটু পরে আবার করুন।'
+  }
+  if (m.includes('unable to validate email') || m.includes('invalid email')) {
+    return 'ইমেইল ঠিকানাটি সঠিক নয়।'
+  }
+  return message
+}
+
 export default function AuthModal({ isOpen, onClose, user }) {
   const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
@@ -55,7 +79,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
         setTimeout(() => onClose(), 800)
       }
     } catch (err) {
-      setError(err.message || 'কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন।')
+      setError(translateAuthError(err.message) || 'কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন।')
     } finally {
       setLoading(false)
     }

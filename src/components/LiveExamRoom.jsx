@@ -100,8 +100,13 @@ export default function LiveExamRoom() {
   const isHostRef = useRef(isHost)
   const lastExamPayloadRef = useRef(null)
   const myExamIdRef = useRef(null)
+  // For the deadline-based exam clock
+  const startedAtRef = useRef(startedAt)
+  const examDurationRef = useRef(durationMin)
   phaseRef.current = phase
   isHostRef.current = isHost
+  startedAtRef.current = startedAt
+  examDurationRef.current = durationMin
 
   // Exam state
   const [currentIdx, setCurrentIdx] = useState(0)
@@ -242,12 +247,17 @@ export default function LiveExamRoom() {
   // never calls a stale closure when auto-submitting at 0.
   const handleSubmitExamRef = useRef(() => {})
 
-  // Countdown timer during exam (pure updater — no side effects inside)
+  // Countdown timer during exam — computed from a fixed deadline (exam start
+  // + duration) so interval drift and background-tab throttling cannot give
+  // anyone extra time. Pure updater — no side effects inside.
   useEffect(() => {
     if (phase !== 'exam') return
+    const deadline =
+      (startedAtRef.current ?? Date.now()) + examDurationRef.current * 60 * 1000
     const timer = setInterval(() => {
-      setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1))
-    }, 1000)
+      const remain = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      setTimeLeft(remain)
+    }, 500)
     return () => clearInterval(timer)
   }, [phase])
 
@@ -319,6 +329,9 @@ export default function LiveExamRoom() {
     setTimeLeft(durationMin * 60)
     setStartedAt(Date.now())
     setPhase('exam')
+    // Fresh round: clear the previous round's leaderboard so old scores
+    // never mix with the new exam's results.
+    setLeaderboard([])
     myExamIdRef.current = examId
     lastExamPayloadRef.current = { durationMin, subject: chosenSubject, questions: chosen, examId }
 

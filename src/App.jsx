@@ -175,7 +175,16 @@ export default function App() {
               })
             )
             if (!active) return
-            setTasks([...syncedLocal, ...cloudTasks])
+            // Functional update: tasks added while syncing (await window)
+            // are read from the latest state and kept, never overwritten.
+            setTasks((prev) => {
+              const keyOf = (t) => `${t.title}|${t.completed}|${t.taskDate}`
+              const keys = new Set(cloudTasks.map(keyOf))
+              const extra = prev.filter(
+                (t) => t && (!t.completed || t.taskDate === today) && !keys.has(keyOf(t))
+              )
+              return [...extra, ...cloudTasks]
+            })
           } else {
             // Empty cloud (fresh account): push local tasks up so nothing is lost.
             const localOnly = tasksRef.current.filter(
@@ -188,7 +197,16 @@ export default function App() {
               })
             )
             if (!active) return
-            if (syncedLocal.length > 0) setTasks(syncedLocal)
+            if (syncedLocal.length > 0) {
+              setTasks((prev) => {
+                const keyOf = (t) => `${t.title}|${t.completed}|${t.taskDate}`
+                const keys = new Set(syncedLocal.map(keyOf))
+                const extra = prev.filter(
+                  (t) => t && (!t.completed || t.taskDate === today) && !keys.has(keyOf(t))
+                )
+                return [...extra, ...syncedLocal]
+              })
+            }
           }
         }
 
@@ -451,7 +469,6 @@ export default function App() {
     try {
       const today = getTodayKey()
       const routineTitles = new Set(FINAL_DAILY_ROUTINE.map((item) => item.title))
-      const carryOver = tasks.filter((t) => !t.completed && !routineTitles.has(t.title))
       const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
         id: `r-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
         title: item.title,
@@ -468,7 +485,12 @@ export default function App() {
           return savedRow?.id ? { ...rt, id: savedRow.id } : rt
         })
       )
-      setTasks([...carryOver, ...syncedTasks])
+      // Functional update: any task the user added while the sync was in
+      // flight is read from the LATEST state, so nothing gets lost.
+      setTasks((prev) => {
+        const carry = prev.filter((t) => t && !t.completed && !routineTitles.has(t.title))
+        return [...carry, ...syncedTasks]
+      })
     } finally {
       routineLoadingRef.current = false
     }
