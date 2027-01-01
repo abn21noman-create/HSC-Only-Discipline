@@ -88,8 +88,6 @@ export default function LiveExamRoom() {
   }, [customMcqs])
 
   const [selectedFolder, setSelectedFolder] = useState('demo')
-  const availableInFolder =
-    selectedFolder === 'demo' ? SAMPLE_QUESTIONS : folderMap[selectedFolder] || SAMPLE_QUESTIONS
   const [questionCount, setQuestionCount] = useState(5)
   const [examQuestions, setExamQuestions] = useState(SAMPLE_QUESTIONS)
 
@@ -202,6 +200,10 @@ export default function LiveExamRoom() {
     }
   }, [activeRoom, displayName, isHost])
 
+  // Keep a ref to the latest handleSubmitExam so the countdown timer
+  // never calls a stale closure when auto-submitting at 0.
+  const handleSubmitExamRef = useRef(() => {})
+
   // Countdown timer during exam
   useEffect(() => {
     if (phase !== 'exam') return
@@ -209,7 +211,7 @@ export default function LiveExamRoom() {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearInterval(timer)
-          handleSubmitExam()
+          handleSubmitExamRef.current()
           return 0
         }
         return prev - 1
@@ -320,6 +322,10 @@ export default function LiveExamRoom() {
 
     setPhase('result')
   }
+
+  // Keep the ref in sync so the countdown auto-submit always uses the
+  // latest answers, score, questions, etc.
+  handleSubmitExamRef.current = handleSubmitExam
 
   const handleLeaveRoom = () => {
     setActiveRoom(null)

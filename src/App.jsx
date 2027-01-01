@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   LayoutGrid,
   Calendar,
@@ -163,7 +163,69 @@ export default function App() {
   const [checkedRules, setCheckedRules] = useState(saved?.checkedRules ?? ['r1', 'r4'])
   const [pledgeSigned, setPledgeSigned] = useState(saved?.pledgeSigned ?? false)
   const [reflection, setReflection] = useState(saved?.reflection ?? '')
-  const [streak] = useState(saved?.streak ?? 0)
+  const [streak, setStreak] = useState(() => {
+    try {
+      const raw = localStorage.getItem('hsc2028_streak_info')
+      return raw ? JSON.parse(raw) : { count: saved?.streak ?? 0, lastDate: null }
+    } catch {
+      return { count: saved?.streak ?? 0, lastDate: null }
+    }
+  })
+
+  // Streak logic: update count based on last active date
+  useEffect(() => {
+    const today = getTodayKey()
+    const { count, lastDate } = streak
+
+    if (lastDate === today) {
+      // Already active today, no change
+      return
+    }
+
+    if (lastDate) {
+      const last = new Date(lastDate)
+      const now = new Date(today)
+      const diffDays = Math.round((now - last) / (1000 * 60 * 60 * 24))
+
+      if (diffDays === 1) {
+        // Consecutive day, increment streak
+        setStreak({ count: count + 1, lastDate: today })
+      } else if (diffDays > 1) {
+        // Missed a day, reset to 1
+        setStreak({ count: 1, lastDate: today })
+      }
+    } else {
+      // First time user
+      setStreak({ count: 1, lastDate: today })
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Save streak to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('hsc2028_streak_info', JSON.stringify(streak))
+    } catch {
+      // ignore
+    }
+  }, [streak])
+
+  const markActiveToday = useCallback(() => {
+    const today = getTodayKey()
+    setStreak((prev) => {
+      if (prev.lastDate === today) return prev
+      if (prev.lastDate) {
+        const last = new Date(prev.lastDate)
+        const now = new Date(today)
+        const diffDays = Math.round((now - last) / (1000 * 60 * 60 * 24))
+        if (diffDays === 1) {
+          return { count: prev.count + 1, lastDate: today }
+        } else if (diffDays > 1) {
+          return { count: 1, lastDate: today }
+        }
+      }
+      return { count: 1, lastDate: today }
+    })
+  }, [])
 
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [newTaskSubject, setNewTaskSubject] = useState(HSC_SUBJECTS[0].name)
@@ -179,13 +241,13 @@ export default function App() {
           checkedRules,
           pledgeSigned,
           reflection,
-          streak,
+          streak: streak.count,
         })
       )
     } catch {
       // ignore storage errors
     }
-  }, [tasks, syllabusProgress, sessions, checkedRules, pledgeSigned, reflection, streak])
+  }, [tasks, syllabusProgress, sessions, checkedRules, pledgeSigned, reflection, streak.count])
 
   const totalChapters = useMemo(
     () => HSC_SUBJECTS.reduce((acc, s) => acc + s.chapters.length, 0),
@@ -220,10 +282,20 @@ export default function App() {
     }
   }
 
+  const handleAddSession = useCallback(
+    (s) => {
+      setSessions((prev) => [...prev, s])
+      syncFocusSession(user, s)
+      markActiveToday()
+    },
+    [user, markActiveToday]
+  )
+
   const toggleTask = (id) => {
     setTasks((prev) => {
       const target = prev.find((t) => t.id === id)
       const nextCompleted = target ? !target.completed : false
+      if (nextCompleted) markActiveToday()
       syncToggleTask(user, id, nextCompleted)
       return prev.map((t) => (t.id === id ? { ...t, completed: nextCompleted } : t))
     })
@@ -236,12 +308,14 @@ export default function App() {
 
   const updateChapterStatus = (chapterId, status) => {
     setSyllabusProgress((prev) => ({ ...prev, [chapterId]: status }))
+    if (status === 'completed' || status === 'revision') markActiveToday()
     syncChapterStatus(user, chapterId, status)
   }
 
   const toggleRule = (ruleId) => {
     setCheckedRules((prev) => {
       const next = prev.includes(ruleId) ? prev.filter((id) => id !== ruleId) : [...prev, ruleId]
+      markActiveToday()
       syncCommitment(user, { pledgeSigned, checkedRules: next, reflection })
       return next
     })
@@ -414,7 +488,7 @@ export default function App() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">স্টাডি স্ট্রিক</p>
-                  <p className="text-3xl font-extrabold text-slate-900 dark:text-white">{streak} দিন</p>
+                  <p className="text-3xl font-extrabold text-slate-900 dark:text-white">{streak.count} দিন</p>
                   <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">আজ শুরু করুন</p>
                 </div>
 
@@ -705,10 +779,7 @@ export default function App() {
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <FocusTimer
                 sessions={sessions}
-                onAddSession={(s) => {
-                  setSessions((prev) => [...prev, s])
-                  syncFocusSession(user, s)
-                }}
+                onAddSession={handleAddSession}
               />
             </div>
           )}
@@ -721,6 +792,7 @@ export default function App() {
                 pledgeSigned={pledgeSigned}
                 onSignPledge={() => {
                   setPledgeSigned(true)
+                  markActiveToday()
                   syncCommitment(user, { pledgeSigned: true, checkedRules, reflection })
                 }}
                 reflection={reflection}
@@ -768,7 +840,7 @@ export default function App() {
                       <td className="py-3 px-3 font-bold text-blue-700 dark:text-blue-300">You</td>
                       <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">তুমি (HSC 2028)</td>
                       <td className="py-3 px-3 text-slate-600 dark:text-slate-300">Science Group</td>
-                      <td className="py-3 px-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{streak}d</td>
+                      <td className="py-3 px-3 text-right text-emerald-600 dark:text-emerald-400 font-semibold">{streak.count}d</td>
                       <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300">{(totalFocusMinutes / 60).toFixed(1)}h</td>
                       <td className="py-3 px-3 text-right font-extrabold text-blue-700 dark:text-blue-300">{disciplineScore * 10}</td>
                     </tr>
