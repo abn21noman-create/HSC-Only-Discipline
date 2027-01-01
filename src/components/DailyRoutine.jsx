@@ -7,7 +7,7 @@ export default function DailyRoutine({ onCopyToToday }) {
   const mins = totalMin % 60
 
   return (
-    <div className="space-y-6">
+    <div className="page-enter space-y-6">
       <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-200 dark:border-slate-800">
           <div>

@@ -141,8 +141,8 @@ export default function FocusTimer({ sessions, onAddSession }) {
         </div>
 
         <div className="flex flex-col items-center justify-center py-4">
-          <div className="relative h-64 w-64 flex items-center justify-center">
-            <svg className="h-64 w-64 -rotate-90" viewBox="0 0 240 240">
+          <div className="relative h-52 w-52 sm:h-64 sm:w-64 flex items-center justify-center">
+            <svg className="h-52 w-52 sm:h-64 sm:w-64 -rotate-90" viewBox="0 0 240 240">
               <circle
                 cx="120"
                 cy="120"
@@ -169,7 +169,7 @@ export default function FocusTimer({ sessions, onAddSession }) {
               <span className="text-xs uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1">
                 {isBreak ? 'Short Break' : 'Deep Study'}
               </span>
-              <span className="text-5xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white">
+              <span className="text-4xl sm:text-5xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white">
                 {mins}:{secs}
               </span>
               <span className="text-xs text-blue-600 dark:text-blue-400 font-semibold font-bn mt-2 max-w-[160px] truncate">

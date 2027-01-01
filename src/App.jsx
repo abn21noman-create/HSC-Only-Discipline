@@ -120,6 +120,11 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKey)
   }, [mobileMenuOpen])
 
+  // Return to the top of the page when switching sections (mobile UX)
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [activeTab])
+
   useEffect(() => {
     if (!supabase) return
     supabase.auth.getSession()
@@ -535,7 +540,7 @@ export default function App() {
           </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const active = activeTab === item.id
@@ -581,7 +586,7 @@ export default function App() {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <span className="inline-flex items-center gap-2 rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-3.5 py-1 text-xs font-semibold text-blue-700 dark:text-blue-300">
+            <span className="hidden sm:inline-flex items-center gap-2 rounded-full bg-blue-50 dark:bg-blue-500/15 border border-blue-100 dark:border-blue-500/30 px-3.5 py-1 text-xs font-semibold text-blue-700 dark:text-blue-300">
               <span className="h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-400" />
               HSC 2028 · Science
             </span>
@@ -618,10 +623,12 @@ export default function App() {
         {/* Page Content */}
         <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto">
           {activeTab === 'dashboard' && (
-            <div className="space-y-6">
+            <div className="page-enter space-y-6">
               {/* Hero Banner */}
               <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0f296b] via-[#1346b8] to-[#1d63ed] p-6 sm:p-10 text-white shadow-lg shadow-blue-900/15">
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+                <div className="pointer-events-none absolute -top-24 -right-20 h-72 w-72 rounded-full bg-blue-400/25 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-28 -left-16 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
+                <div className="relative flex flex-col md:flex-row md:items-center md:justify-between gap-6">
                   <div>
                     <span className="inline-flex items-center gap-2 rounded-full bg-white/15 backdrop-blur px-3.5 py-1 text-xs font-semibold text-white mb-4">
                       <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -662,7 +669,7 @@ export default function App() {
 
               {/* 4 Stat Cards */}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">স্টাডি স্ট্রিক</p>
                   <p className="text-3xl font-extrabold text-slate-900 dark:text-white">{streak.count} দিন</p>
                   <p className="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
@@ -670,7 +677,7 @@ export default function App() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">আজকের টাস্ক</p>
                   <div className="flex items-baseline gap-2">
                     <p className="text-3xl font-extrabold text-slate-900 dark:text-white">
@@ -686,13 +693,13 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">বিজ্ঞান বিষয়</p>
                   <p className="text-3xl font-extrabold text-slate-900 dark:text-white">{HSC_SUBJECTS.length}</p>
                   <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{totalChapters}টি অধ্যায় · পূর্ণ সিলেবাস</p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+                <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">লাইভ রুম</p>
                   <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 flex items-center gap-2 mt-1">
                     <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
@@ -809,7 +816,7 @@ export default function App() {
           )}
 
           {activeTab === 'tasks' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-5">
+            <div className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900 dark:text-white">আজকের পড়া</h2>
@@ -915,16 +922,16 @@ export default function App() {
           {/* Stateful views stay mounted (hidden via CSS) so a running exam
               room, focus timer, or half-filled question form survives
               navigating between tabs. */}
-          <div style={activeTab === 'live' ? undefined : { display: 'none' }}>
+          <div className="page-enter" style={activeTab === 'live' ? undefined : { display: 'none' }}>
             <LiveExamRoom />
           </div>
 
-          <div style={activeTab === 'questions' ? undefined : { display: 'none' }}>
+          <div className="page-enter" style={activeTab === 'questions' ? undefined : { display: 'none' }}>
             <QuestionBank />
           </div>
 
           {activeTab === 'syllabus' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+            <div className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <SyllabusTracker
                 progressMap={syllabusProgress}
                 onUpdateStatus={updateChapterStatus}
@@ -933,7 +940,7 @@ export default function App() {
           )}
 
           <div
-            className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm"
+            className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm"
             style={activeTab === 'focus' ? undefined : { display: 'none' }}
           >
             <FocusTimer
@@ -943,7 +950,7 @@ export default function App() {
           </div>
 
           {activeTab === 'commitment' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+            <div className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <CommitmentMode
                 checkedRules={checkedRules}
                 onToggleRule={toggleRule}
@@ -971,7 +978,7 @@ export default function App() {
           )}
 
           {activeTab === 'leaderboard' && (
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+            <div className="page-enter rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
               <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-1">
                 <Trophy className="h-5 w-5 text-amber-500" />
                 HSC 2028 ডিসিপ্লিন লিডারবোর্ড
