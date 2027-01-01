@@ -15,6 +15,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import { HSC_SUBJECTS } from '../data/syllabus'
+import { BUILTIN_MCQS } from '../data/questions'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { sanitizeMcqList } from '../lib/mcq'
 
@@ -60,11 +61,14 @@ export default function LiveExamRoom() {
   }, [phase])
 
   const customMcqs = useMemo(() => {
+    // Built-in textbook MCQs are always available for live exams,
+    // merged with the student's own saved questions.
     try {
       const raw = localStorage.getItem('hsc2028_custom_mcqs')
-      return sanitizeMcqList(raw ? JSON.parse(raw) : [])
+      const userMcqs = sanitizeMcqList(raw ? JSON.parse(raw) : [])
+      return [...BUILTIN_MCQS, ...userMcqs]
     } catch {
-      return []
+      return [...BUILTIN_MCQS]
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mcqVersion])
@@ -901,6 +905,11 @@ export default function LiveExamRoom() {
                             </>
                           )}
                         </p>
+                        {item.explanation && (
+                          <p className="text-xs mt-1.5 text-slate-500 dark:text-slate-400 leading-relaxed">
+                            💡 {item.explanation}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>
