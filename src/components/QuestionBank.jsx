@@ -60,7 +60,7 @@ export default function QuestionBank() {
     e.preventDefault()
     if (!question.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return
     const item = {
-      id: `mcq-${Date.now()}`,
+      id: `mcq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       subject,
       chapter: chapter.trim() || 'সাধারণ',
       q: question.trim(),
@@ -80,7 +80,7 @@ export default function QuestionBank() {
     e.preventDefault()
     if (!cqStem.trim()) return
     const item = {
-      id: `cq-${Date.now()}`,
+      id: `cq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       subject,
       chapter: chapter.trim() || 'সাধারণ',
       stem: cqStem.trim(),

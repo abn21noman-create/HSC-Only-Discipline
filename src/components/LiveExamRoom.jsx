@@ -62,7 +62,18 @@ export default function LiveExamRoom() {
     try {
       const raw = localStorage.getItem('hsc2028_custom_mcqs')
       const parsed = raw ? JSON.parse(raw) : []
-      return Array.isArray(parsed) ? parsed : []
+      // Drop malformed entries so bad data can never crash the exam room
+      if (!Array.isArray(parsed)) return []
+      return parsed.filter(
+        (q) =>
+          q &&
+          typeof q.q === 'string' &&
+          Array.isArray(q.options) &&
+          q.options.length >= 2 &&
+          Number.isInteger(q.answer) &&
+          q.answer >= 0 &&
+          q.answer < q.options.length
+      )
     } catch {
       return []
     }
@@ -698,6 +709,7 @@ export default function LiveExamRoom() {
             </div>
 
             {/* Active Question Card */}
+            {currentQ ? (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5">
               <p className="text-base font-bold text-slate-900 dark:text-white mb-4">
                 প্রশ্ন {currentIdx + 1}: {currentQ.q}
@@ -747,6 +759,11 @@ export default function LiveExamRoom() {
                 </button>
               </div>
             </div>
+            ) : (
+              <div className="rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 p-5 text-sm font-semibold text-amber-800 dark:text-amber-300">
+                কোনো প্রশ্ন পাওয়া যায়নি। সাবমিট করে রুম ছেড়ে যান।
+              </div>
+            )}
           </div>
         )}
 
@@ -837,7 +854,7 @@ export default function LiveExamRoom() {
                           {idx + 1}. {item.q}
                         </p>
                         <p className="text-xs mt-1 text-slate-600 dark:text-slate-400">
-                          সঠিক উত্তর: <strong className="text-emerald-700 dark:text-emerald-400">{item.options[item.answer]}</strong>
+                          সঠিক উত্তর: <strong className="text-emerald-700 dark:text-emerald-400">{item.options?.[item.answer] ?? '—'}</strong>
                           {chosen !== undefined && chosen !== item.answer && (
                             <>
                               {' '}• তোমার উত্তর:{' '}

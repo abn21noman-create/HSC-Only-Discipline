@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, RotateCcw, Flame, CheckCircle2, Timer } from 'lucide-react'
 import { HSC_SUBJECTS } from '../data/syllabus'
-import { todayKey } from '../lib/date'
+import { dateKeyOf, todayKey } from '../lib/date'
 
 const MODES = [
   { id: 'pomodoro', label: 'Pomodoro (25/5)', focusMin: 25, breakMin: 5 },
@@ -72,9 +72,11 @@ export default function FocusTimer({ sessions, onAddSession }) {
   const circumference = 2 * Math.PI * radius
   const strokeDashoffset = circumference - (progress / 100) * circumference
 
-  // "আজকের সেশন লগ" — শুধু আজকের (local date) সেশন দেখাও
+  // "আজকের সেশন লগ" — শুধু আজকের (local date) সেশন দেখাও।
+  // completedAt is a UTC ISO string, so parse it and compare LOCAL dates
+  // (string-slicing the ISO value would misclassify late-night sessions).
   const todaySessions = sessions.filter(
-    (s) => String(s.completedAt || '').slice(0, 10) === todayKey()
+    (s) => dateKeyOf(s.completedAt) === todayKey()
   )
   const todayMinutes = todaySessions.reduce((acc, s) => acc + s.minutes, 0)
 

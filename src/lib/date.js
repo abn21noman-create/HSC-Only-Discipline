@@ -9,7 +9,13 @@ function pad(n) {
 
 /** Returns today's LOCAL date as 'YYYY-MM-DD'. */
 export function todayKey() {
-  const d = new Date()
+  return dateKeyOf(new Date())
+}
+
+/** Converts any Date (or parseable value) to its LOCAL date key 'YYYY-MM-DD'. */
+export function dateKeyOf(value) {
+  const d = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(d.getTime())) return ''
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
