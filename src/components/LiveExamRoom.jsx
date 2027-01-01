@@ -187,10 +187,9 @@ export default function LiveExamRoom() {
           if (!payload?.id) return
           setLeaderboard((prev) => {
             const filtered = prev.filter((r) => r.id !== payload.id)
-            return [...filtered, payload].sort((a, b) => {
-              if (b.score !== a.score) return b.score - a.score
-              return a.timeSec - b.timeSec
-            })
+            return [...filtered, payload].sort(
+              (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
+            )
           })
         } catch {
           // ignore score submission errors
@@ -217,21 +216,20 @@ export default function LiveExamRoom() {
   // never calls a stale closure when auto-submitting at 0.
   const handleSubmitExamRef = useRef(() => {})
 
-  // Countdown timer during exam
+  // Countdown timer during exam (pure updater — no side effects inside)
   useEffect(() => {
     if (phase !== 'exam') return
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer)
-          handleSubmitExamRef.current()
-          return 0
-        }
-        return prev - 1
-      })
+      setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1))
     }, 1000)
     return () => clearInterval(timer)
   }, [phase])
+
+  // Auto-submit exactly once when the clock hits 0 during the exam
+  useEffect(() => {
+    if (phase !== 'exam' || timeLeft > 0) return
+    handleSubmitExamRef.current()
+  }, [phase, timeLeft])
 
   // Anti-cheat tab switch detection
   useEffect(() => {
@@ -289,10 +287,14 @@ export default function LiveExamRoom() {
     setStartedAt(Date.now())
     setPhase('exam')
 
-    channelRef.current?.send({
-      type: 'broadcast',
-      event: 'start_exam',
-      payload: { durationMin, subject: chosenSubject, questions: shuffled },
+    Promise.resolve(
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'start_exam',
+        payload: { durationMin, subject: chosenSubject, questions: shuffled },
+      })
+    ).catch(() => {
+      // ignore broadcast failures (e.g. local practice mode)
     })
   }
 
@@ -307,30 +309,28 @@ export default function LiveExamRoom() {
       tabWarnings,
     }
 
-    setLeaderboard((prev) => {
-      const filtered = prev.filter((r) => r.id !== entry.id)
-      const nextBoard = [...filtered, entry].sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score
-        return a.timeSec - b.timeSec
-      })
-      // Save/update this room's leaderboard in history so it can be viewed later
-      setExamHistory((hist) => {
-        const record = {
-          roomCode: activeRoom,
-          subject,
-          date: new Date().toLocaleDateString('bn-BD'),
-          leaderboard: nextBoard,
-        }
-        const rest = hist.filter((h) => h.roomCode !== activeRoom)
-        return [record, ...rest].slice(0, 10)
-      })
-      return nextBoard
-    })
+    const nextBoard = [...leaderboard.filter((r) => r.id !== entry.id), entry].sort(
+      (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
+    )
+    setLeaderboard(nextBoard)
 
-    channelRef.current?.send({
-      type: 'broadcast',
-      event: 'submit_score',
-      payload: entry,
+    // Save/update this room's leaderboard in history so it can be viewed later
+    const record = {
+      roomCode: activeRoom,
+      subject,
+      date: new Date().toLocaleDateString('bn-BD'),
+      leaderboard: nextBoard,
+    }
+    setExamHistory((hist) => [record, ...hist.filter((h) => h.roomCode !== activeRoom)].slice(0, 10))
+
+    Promise.resolve(
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'submit_score',
+        payload: entry,
+      })
+    ).catch(() => {
+      // ignore broadcast failures (e.g. local practice mode)
     })
 
     setPhase('result')
@@ -351,7 +351,13 @@ export default function LiveExamRoom() {
 
   const copyCode = () => {
     if (!activeRoom) return
-    navigator.clipboard?.writeText(activeRoom)
+    try {
+      Promise.resolve(navigator.clipboard?.writeText(activeRoom)).catch(() => {
+        // clipboard may be unavailable over plain http
+      })
+    } catch {
+      // ignore clipboard errors
+    }
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
   }

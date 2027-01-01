@@ -20,11 +20,13 @@ import {
   FileQuestion,
 } from 'lucide-react'
 import {
+  DEFAULT_DISCIPLINE_RULES,
   DEFAULT_TASKS,
   FINAL_DAILY_ROUTINE,
   HSC_SUBJECTS,
 } from './data/syllabus'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { diffDays, todayKey } from './lib/date'
 import {
   fetchCloudSnapshot,
   syncAddTask,
@@ -43,7 +45,7 @@ import DailyRoutine from './components/DailyRoutine'
 import QuestionBank from './components/QuestionBank'
 
 const STORAGE_KEY = 'hsc2028_only_discipline_v1'
-const getTodayKey = () => new Date().toISOString().slice(0, 10)
+const getTodayKey = todayKey
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ড্যাশবোর্ড', en: 'Dashboard', icon: LayoutGrid },
@@ -127,7 +129,19 @@ export default function App() {
     fetchCloudSnapshot(user)
       .then((snap) => {
         if (!active || !snap) return
-        if (snap.tasks && snap.tasks.length > 0) setTasks(snap.tasks)
+        if (snap.tasks && snap.tasks.length > 0) {
+          const today = getTodayKey()
+          setTasks(
+            snap.tasks.map((t) => {
+              const taskDate = t.taskDate || today
+              return {
+                ...t,
+                taskDate,
+                missed: Boolean(t.missed) || (!t.completed && taskDate < today),
+              }
+            })
+          )
+        }
         if (snap.syllabusProgress && Object.keys(snap.syllabusProgress).length > 0) {
           setSyllabusProgress(snap.syllabusProgress)
         }
@@ -184,11 +198,9 @@ export default function App() {
     setStreak((prev) => {
       if (prev.lastDate === today) return prev // Already active today
       if (!prev.lastDate) return { count: 1, lastDate: today } // First time user
-      const last = new Date(prev.lastDate)
-      const now = new Date(today)
-      const diffDays = Math.round((now - last) / (1000 * 60 * 60 * 24))
-      if (diffDays === 1) return { count: prev.count + 1, lastDate: today }
-      if (diffDays > 1) return { count: 1, lastDate: today }
+      const gap = diffDays(prev.lastDate, today)
+      if (gap === 1) return { count: prev.count + 1, lastDate: today }
+      if (gap > 1) return { count: 1, lastDate: today }
       return prev
     })
   }, [])
@@ -207,12 +219,10 @@ export default function App() {
     setStreak((prev) => {
       if (prev.lastDate === today) return prev
       if (prev.lastDate) {
-        const last = new Date(prev.lastDate)
-        const now = new Date(today)
-        const diffDays = Math.round((now - last) / (1000 * 60 * 60 * 24))
-        if (diffDays === 1) {
+        const gap = diffDays(prev.lastDate, today)
+        if (gap === 1) {
           return { count: prev.count + 1, lastDate: today }
-        } else if (diffDays > 1) {
+        } else if (gap > 1) {
           return { count: 1, lastDate: today }
         }
       }
@@ -251,7 +261,11 @@ export default function App() {
   const totalFocusMinutes = sessions.reduce((acc, s) => acc + s.minutes, 0)
   const disciplineScore = Math.min(
     100,
-    Math.round((taskPct * 0.4) + (checkedRules.length / 5) * 40 + (pledgeSigned ? 20 : 0))
+    Math.round(
+      taskPct * 0.4 +
+        (checkedRules.length / Math.max(1, DEFAULT_DISCIPLINE_RULES.length)) * 40 +
+        (pledgeSigned ? 20 : 0)
+    )
   )
 
   const handleAddTask = async (e) => {
@@ -285,13 +299,11 @@ export default function App() {
   )
 
   const toggleTask = (id) => {
-    setTasks((prev) => {
-      const target = prev.find((t) => t.id === id)
-      const nextCompleted = target ? !target.completed : false
-      if (nextCompleted) markActiveToday()
-      syncToggleTask(user, id, nextCompleted)
-      return prev.map((t) => (t.id === id ? { ...t, completed: nextCompleted } : t))
-    })
+    const target = tasks.find((t) => t.id === id)
+    const nextCompleted = target ? !target.completed : false
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, completed: nextCompleted } : t)))
+    if (nextCompleted) markActiveToday()
+    syncToggleTask(user, id, nextCompleted)
   }
 
   const deleteTask = (id) => {
@@ -323,6 +335,32 @@ export default function App() {
     },
     [user, markActiveToday]
   )
+
+  // Load the fixed daily routine into "Today's Study".
+  // Keeps every still-pending task (today's manual tasks + missed carry-overs)
+  // and drops old routine copies so repeated loads never duplicate them.
+  const loadRoutineIntoToday = useCallback(async () => {
+    const today = getTodayKey()
+    const routineTitles = new Set(FINAL_DAILY_ROUTINE.map((item) => item.title))
+    const carryOver = tasks.filter((t) => !t.completed && !routineTitles.has(t.title))
+    const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
+      id: `r-${Date.now()}-${idx}`,
+      title: item.title,
+      subject: item.subject,
+      durationMin: item.durationMin,
+      completed: false,
+      taskDate: today,
+      missed: false,
+    }))
+    // Sync first so later toggles/deletes get a real cloud id back.
+    const syncedTasks = await Promise.all(
+      routineTasks.map(async (rt) => {
+        const savedRow = await syncAddTask(user, rt)
+        return savedRow?.id ? { ...rt, id: savedRow.id } : rt
+      })
+    )
+    setTasks([...carryOver, ...syncedTasks])
+  }, [tasks, user])
 
   const switchTab = (id) => {
     setActiveTab(id)
@@ -626,21 +664,7 @@ export default function App() {
           {activeTab === 'routine' && (
             <DailyRoutine
               onCopyToToday={() => {
-                const today = getTodayKey()
-                const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
-                  id: `r-${Date.now()}-${idx}`,
-                  title: item.title,
-                  subject: item.subject,
-                  durationMin: item.durationMin,
-                  completed: false,
-                  taskDate: today,
-                  missed: false,
-                }))
-                setTasks((prev) => {
-                  const carryOver = prev.filter((t) => !t.completed && t.missed)
-                  return [...carryOver, ...routineTasks]
-                })
-                routineTasks.forEach((rt) => syncAddTask(user, rt))
+                loadRoutineIntoToday()
                 setActiveTab('tasks')
               }}
             />
@@ -665,23 +689,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const today = getTodayKey()
-                      const routineTasks = FINAL_DAILY_ROUTINE.map((item, idx) => ({
-                        id: `r-${Date.now()}-${idx}`,
-                        title: item.title,
-                        subject: item.subject,
-                        durationMin: item.durationMin,
-                        completed: false,
-                        taskDate: today,
-                        missed: false,
-                      }))
-                      setTasks((prev) => {
-                        const carryOver = prev.filter((t) => !t.completed && t.missed)
-                        return [...carryOver, ...routineTasks]
-                      })
-                      routineTasks.forEach((rt) => syncAddTask(user, rt))
-                    }}
+                    onClick={loadRoutineIntoToday}
                     className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 transition shadow-sm"
                   >
                     + ফাইনাল রুটিন লোড করুন (৬.৫ ঘণ্টা)
