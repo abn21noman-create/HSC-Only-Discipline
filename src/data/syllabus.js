@@ -196,10 +196,3 @@ export const FINAL_DAILY_ROUTINE = [
   { title: 'রাত 11:45–12:00: ডেইলি ক্লোজিং — ভুল নোট ও পরের দিনের টার্গেট', subject: 'রিভিশন ও পরিকল্পনা', durationMin: 15 },
 ]
 
-export const LEADERBOARD_SEED = [
-  { rank: 1, name: 'তানভীর আহমেদ', college: 'NDC, Dhaka', streak: 42, hours: 186, score: 980 },
-  { rank: 2, name: 'সাদিয়া ইসলাম', college: 'Holy Cross', streak: 38, hours: 174, score: 945 },
-  { rank: 3, name: 'রাফি হাসান', college: 'Rajuk Uttara', streak: 31, hours: 158, score: 890 },
-  { rank: 4, name: 'মাহিন চৌধুরী', college: 'Khulna Public', streak: 27, hours: 142, score: 840 },
-  { rank: 5, name: 'নুসরাত জাহান', college: 'Viqarunnisa', streak: 24, hours: 135, score: 812 },
-]
