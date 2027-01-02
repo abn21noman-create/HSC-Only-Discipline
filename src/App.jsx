@@ -5,6 +5,7 @@ import {
   Flame,
   Home as HomeIcon,
   ListChecks,
+  Menu,
   PenLine,
   ShieldCheck,
   Timer,
@@ -13,6 +14,7 @@ import {
 import { db } from './core/supabase'
 import { useApp } from './core/store'
 import AuthModal from './ui/Auth'
+import { Sheet } from './ui/kit'
 import Home from './views/Home'
 import Study from './views/Study'
 import Track from './views/Track'
@@ -33,10 +35,15 @@ const NAV = [
   { id: 'rank', label: 'র‍্যাংক', icon: Flame, view: Rank },
 ]
 
+// bottom bar: the five "doing" surfaces; everything else lives in আরও (more)
+const TABS = ['home', 'study', 'track', 'focus', 'bank']
+const MORE = NAV.filter((n) => !TABS.includes(n.id))
+
 export default function App() {
   const { state, commands } = useApp()
   const [tab, setTab] = useState('home')
   const [authOpen, setAuthOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
 
   // session wiring: existing sessions restore silently; sign-out clears `me`
   useEffect(() => {
@@ -53,33 +60,34 @@ export default function App() {
   const active = NAV.find((n) => n.id === tab) || NAV[0]
   const View = active.view
   const me = state.me
+  const moreActive = MORE.some((n) => n.id === tab)
+
+  const go = (id) => {
+    setTab(id)
+    setMoreOpen(false)
+  }
 
   return (
-    <div className="min-h-screen mesh text-slate-900 dark:text-white pb-24 md:pb-8">
+    <div className="min-h-screen pb-[68px] md:pb-8">
       {/* top bar */}
-      <header className="sticky top-0 z-40 border-b border-white/30 dark:border-white/10 bg-white/70 dark:bg-slate-950/70 backdrop-blur-xl">
-        <div className="mx-auto max-w-3xl px-4 h-14 flex items-center justify-between gap-3">
-          <button onClick={() => setTab('home')} className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center rounded-xl grad-brand text-white shadow-md shadow-violet-500/30">
+      <header
+        className="sticky top-0 z-40 border-b border-[color:var(--border)]"
+        style={{ background: 'color-mix(in srgb, var(--surface) 88%, transparent)', backdropFilter: 'blur(10px)' }}
+      >
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4">
+          <button onClick={() => go('home')} className="flex items-center gap-2.5">
+            <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-[color:var(--accent)] text-white">
               <Flame className="h-4 w-4" />
             </span>
             <span className="text-left leading-none">
-              <span className="block text-sm font-black grad-text">Discipline OS</span>
-              <span className="hidden sm:block text-[10px] font-bold text-slate-400 dark:text-violet-200/50">HSC 2028 · শুধু শৃঙ্খলা</span>
+              <span className="block text-[15px] font-extrabold tracking-tight">Discipline OS</span>
+              <span className="mt-0.5 hidden text-[10px] font-bold text-[color:var(--muted)] sm:block">HSC 2028 · শুধু শৃঙ্খলা</span>
             </span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden items-center gap-0.5 md:flex">
             {NAV.map((n) => (
-              <button
-                key={n.id}
-                onClick={() => setTab(n.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                  tab === n.id
-                    ? 'grad-brand text-white shadow shadow-violet-500/30'
-                    : 'text-slate-500 dark:text-violet-100/60 hover:bg-violet-100/60 dark:hover:bg-white/10'
-                }`}
-              >
+              <button key={n.id} onClick={() => go(n.id)} className={`nav-link ${tab === n.id ? 'nav-link-on' : ''}`}>
                 {n.label}
               </button>
             ))}
@@ -87,22 +95,18 @@ export default function App() {
 
           <button
             onClick={() => setAuthOpen(true)}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-              me
-                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300'
-                : 'grad-brand text-white shadow-md shadow-violet-500/25'
-            }`}
+            className={me ? 'btn btn-sm btn-ghost' : 'btn btn-sm btn-primary'}
           >
             {me ? (
               <>
-                <span className="grid h-5 w-5 place-items-center rounded-full grad-brand text-[10px] text-white">
+                <span className="grid h-5 w-5 place-items-center rounded-full bg-[color:var(--accent)] text-[10px] font-extrabold text-white">
                   {(me.user_metadata?.full_name || me.email || 'S')[0].toUpperCase()}
                 </span>
-                <span className="max-w-24 truncate">{me.user_metadata?.full_name || me.email}</span>
+                <span className="max-w-[96px] truncate">{me.user_metadata?.full_name || me.email}</span>
               </>
             ) : (
               <>
-                <UserRound className="h-4 w-4" /> লগইন
+                <UserRound className="h-3.5 w-3.5" /> লগইন
               </>
             )}
           </button>
@@ -110,29 +114,59 @@ export default function App() {
       </header>
 
       {/* view */}
-      <main className="mx-auto max-w-3xl px-4 py-5 rise" key={tab}>
-        <View go={setTab} />
+      <main className="mx-auto max-w-4xl px-4 py-6 rise" key={tab}>
+        <View go={go} />
       </main>
 
-      {/* mobile bottom tabs */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 md:hidden border-t border-white/40 dark:border-white/10 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-8">
-          {NAV.map((n) => {
-            const on = tab === n.id
+      {/* mobile bottom tabs — 5 primary + আরও */}
+      <nav className="tabbar fixed bottom-0 inset-x-0 z-40 md:hidden pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto grid max-w-md grid-cols-6">
+          {TABS.map((id) => {
+            const n = NAV.find((x) => x.id === id)
+            const on = tab === id
             return (
-              <button
-                key={n.id}
-                onClick={() => setTab(n.id)}
-                className={`flex flex-col items-center gap-0.5 py-2 transition ${on ? 'text-violet-600 dark:text-violet-300' : 'text-slate-400 dark:text-violet-200/40'}`}
-              >
-                <n.icon className={`h-5 w-5 ${on ? 'scale-110' : ''} transition-transform`} />
-                <span className="text-[9px] font-bold leading-none">{n.label}</span>
-                <span className={`h-0.5 w-4 rounded-full ${on ? 'grad-brand' : 'bg-transparent'}`} />
+              <button key={id} onClick={() => go(id)} className={`tab-item ${on ? 'tab-item-on' : ''}`}>
+                <n.icon className="h-[22px] w-[22px]" />
+                <span className="tab-label">{n.label}</span>
               </button>
             )
           })}
+          <button onClick={() => setMoreOpen(true)} className={`tab-item ${moreActive ? 'tab-item-on' : ''}`}>
+            <Menu className="h-[22px] w-[22px]" />
+            <span className="tab-label">আরও</span>
+          </button>
         </div>
       </nav>
+
+      {/* আরও sheet */}
+      <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="আরও">
+        <div className="space-y-1">
+          {MORE.map((n) => (
+            <button
+              key={n.id}
+              onClick={() => go(n.id)}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold transition ${
+                tab === n.id ? 'bg-[color:var(--accent-soft)] text-[color:var(--accent-strong)]' : 'text-[color:var(--text-2)] hover:bg-[color:var(--surface-2)]'
+              }`}
+            >
+              <n.icon className="h-[18px] w-[18px]" />
+              {n.label}
+              {tab === n.id && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-[color:var(--accent)]" />}
+            </button>
+          ))}
+          <div className="hairline my-2" />
+          <button
+            onClick={() => {
+              setMoreOpen(false)
+              setAuthOpen(true)
+            }}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-[color:var(--text-2)] hover:bg-[color:var(--surface-2)]"
+          >
+            <UserRound className="h-[18px] w-[18px]" />
+            {me ? me.user_metadata?.full_name || me.email : 'লগইন / অ্যাকাউন্ট'}
+          </button>
+        </div>
+      </Sheet>
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </div>

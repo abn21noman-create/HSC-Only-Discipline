@@ -1,22 +1,9 @@
 import { useMemo } from 'react'
-import { AlarmClock, BookOpenCheck, Flame, ListChecks, PenLine, ShieldCheck } from 'lucide-react'
+import { AlarmClock, BookOpenCheck, DoorOpen, Flame, PenLine, ShieldCheck } from 'lucide-react'
 import { EXAM_TARGET, ROUTINE_TITLES, RULES, SUBJECTS, TOTAL_CHAPTERS } from '../data/curriculum'
 import { disciplineScore, todayKey } from '../core/util'
 import { useApp } from '../core/store'
-import { Bar, Btn, Metric, Pill, Ring } from '../ui/kit'
-
-function DayRing({ done, total }) {
-  const pct = total ? Math.round((done / total) * 100) : 0
-  return (
-    <div className="relative grid place-items-center">
-      <Ring pct={pct} size={88} stroke={9} />
-      <div className="absolute text-center">
-        <p className="text-xl font-black text-slate-900 dark:text-white">{pct}%</p>
-        <p className="text-[10px] font-bold text-slate-500 dark:text-violet-200/60">আজকের</p>
-      </div>
-    </div>
-  )
-}
+import { Bar, Btn, PageHeader, Pill, Ring, Stat } from '../ui/kit'
 
 export default function Home({ go }) {
   const { state, commands } = useApp()
@@ -48,68 +35,62 @@ export default function Home({ go }) {
 
   const routineDone = state.study.filter((t) => ROUTINE_TITLES.has(t.title) && t.day === today && t.done).length
   const routineTotal = ROUTINE_TITLES.size
+  const firstName = state.me?.user_metadata?.full_name?.split(' ')[0]
 
   return (
-    <div className="space-y-5">
-      {/* hero */}
-      <section className="glass rounded-3xl p-6 sm:p-8 grad-brand text-white relative overflow-hidden">
-        <div className="relative z-10">
-          <p className="text-xs font-bold uppercase tracking-widest text-white/80">HSC 2028 · শুধু শৃঙ্খলা</p>
-          <h1 className="mt-1 text-2xl sm:text-3xl font-black leading-tight">
-            {state.me?.user_metadata?.full_name
-              ? `স্বাগতম, ${state.me.user_metadata.full_name}!`
-              : 'পরীক্ষা কাছে — শৃঙ্খলাই এখন সব'}{' '}
-            🔥
-          </h1>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur">
-              ⏳ পরীক্ষার আর মাত্র <b>{metrics.daysLeft}</b> দিন
-            </span>
-            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur">
-              🔥 স্ট্রিক <b>{state.fire.count}</b> দিন
-            </span>
-            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur">
-              📚 {metrics.chapters}/{TOTAL_CHAPTERS} অধ্যায় শেষ
-            </span>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow={`HSC 2028 · ${EXAM_TARGET === '' ? '' : 'পরীক্ষা ১৮ জুন ২০২৮'}`}
+        title={firstName ? `স্বাগতম, ${firstName}` : 'শুধু শৃঙ্খলা, প্রতিদিন'}
+        sub={`পরীক্ষার আর মাত্র ${metrics.daysLeft} দিন — আজকের কাজটাই সব।`}
+        right={
+          <div className="flex gap-2">
+            <Pill tone="amber"><Flame className="h-3 w-3" /> {state.fire.count} দিনের স্ট্রিক</Pill>
           </div>
-        </div>
-        <div className="absolute -right-10 -top-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-        <div className="absolute -bottom-14 right-24 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
-      </section>
+        }
+      />
 
-      {/* metrics */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Metric label="ডিসিপ্লিন স্কোর" value={`${metrics.score}`} note={metrics.score >= 80 ? 'চমৎকার! ধরে রাখো' : 'আজ আরও একটু চেষ্টা'} accent="violet" />
-        <Metric label="আজকের কাজ" value={`${metrics.done}/${metrics.todays.length}`} note={metrics.todays.length ? `${metrics.taskPct}% সম্পন্ন` : 'কাজ যোগ করো'} accent="fuchsia" />
-        <Metric label="ফোকাস সময়" value={`${metrics.focusMin} মি`} note="সব সেশন মিলিয়ে" accent="amber" />
-        <Metric label="প্রতিজ্ঞা" value={state.pledge.signed ? 'শপথ ✅' : 'বাকি'} note={`নিয়ম ${state.pledge.rules.length}/${RULES.length}`} accent="emerald" />
+      {/* primary metric + supporting */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="card card-hover p-4 md:row-span-1">
+          <p className="eyebrow">ডিসিপ্লিন স্কোর</p>
+          <div className="mt-1 flex items-end gap-2">
+            <p className="num text-[40px] font-extrabold leading-none tracking-tight text-[color:var(--accent-strong)]">{metrics.score}</p>
+            <span className="num pb-1 text-xs font-bold text-[color:var(--muted)]">/ 100</span>
+          </div>
+          <div className="mt-3"><Bar pct={metrics.score} /></div>
+          <p className="mt-2 text-[11px] text-[color:var(--muted)]">
+            {metrics.score >= 80 ? 'চমৎকার — ধরে রাখো' : metrics.score >= 50 ? 'ভালো যাচ্ছে, আর একটু' : 'আজ আরও চেষ্টা করো'}
+          </p>
+        </div>
+        <Stat label="আজকের কাজ" value={`${metrics.done}/${metrics.todays.length}`} note={metrics.todays.length ? `${metrics.taskPct}% সম্পন্ন` : 'কাজ যোগ করো'} />
+        <Stat label="ফোকাস সময়" value={`${metrics.focusMin}`} note="মিনিট (সব সেশন)" />
+        <Stat label="অধ্যায় শেষ" value={`${metrics.chapters}/${TOTAL_CHAPTERS}`} note={`${SUBJECTS.length} বিষয় · ${ROUTINE_TITLES.size} রুটিন ব্লক`} />
       </div>
 
-      {/* today card */}
-      <section className="glass rounded-3xl p-5 sm:p-6">
+      {/* today — the doing panel */}
+      <section className="card p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <DayRing done={metrics.done} total={metrics.todays.length} />
+            <div className="relative grid place-items-center">
+              <Ring pct={metrics.taskPct} size={76} />
+              <div className="absolute text-center">
+                <p className="num text-lg font-extrabold leading-none">{metrics.taskPct}%</p>
+                <p className="text-[9px] font-bold text-[color:var(--muted)]">সম্পন্ন</p>
+              </div>
+            </div>
             <div>
-              <h2 className="text-lg font-black text-slate-900 dark:text-white">আজকের ড্রিল</h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-violet-200/60">
+              <p className="eyebrow">আজকের ড্রিল</p>
+              <p className="mt-0.5 text-[15px] font-extrabold">
                 {metrics.todays.length
-                  ? `${metrics.todays.length}টা কাজের মধ্যে ${metrics.done}টা শেষ। ${routineDone}/${routineTotal} রুটিন ধরা আছে।`
-                  : 'আজকের তালিকা খালি — রুটিন লোড করো বা নিজে কাজ যোগ করো।'}
+                  ? `${metrics.done} / ${metrics.todays.length}টা কাজ শেষ · ${routineDone}/${routineTotal} রুটিন`
+                  : 'আজকের তালিকা খালি'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Btn tone="soft" onClick={() => go('study')}>
-                  <ListChecks className="h-4 w-4" /> টাস্ক দেখো
-                </Btn>
-                <Btn tone="soft" onClick={() => go('focus')}>
-                  <AlarmClock className="h-4 w-4" /> ফোকাস টাইমার
-                </Btn>
-                <Btn tone="soft" onClick={() => go('bank')}>
-                  <PenLine className="h-4 w-4" /> মক টেস্ট
-                </Btn>
-                <Btn tone="soft" onClick={() => go('pledge')}>
-                  <ShieldCheck className="h-4 w-4" /> প্রতিজ্ঞা
-                </Btn>
+                <Btn tone="primary" size="sm" onClick={() => go('study')}>কাজ দেখো</Btn>
+                <Btn tone="ghost" size="sm" onClick={() => go('focus')}><AlarmClock className="h-3.5 w-3.5" /> ফোকাস</Btn>
+                <Btn tone="ghost" size="sm" onClick={() => go('bank')}><PenLine className="h-3.5 w-3.5" /> মক টেস্ট</Btn>
+                <Btn tone="ghost" size="sm" onClick={() => go('pledge')}><ShieldCheck className="h-3.5 w-3.5" /> শপথ</Btn>
               </div>
             </div>
           </div>
@@ -117,25 +98,23 @@ export default function Home({ go }) {
         </div>
       </section>
 
-      {/* quick glance grid */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <button onClick={() => go('track')} className="glass rounded-3xl p-5 text-left hover:ring-2 hover:ring-violet-400/40 transition">
-          <BookOpenCheck className="h-5 w-5 text-violet-500" />
-          <p className="mt-2 font-black text-slate-900 dark:text-white">সিলেবাস ট্র্যাকার</p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-violet-200/60">{SUBJECTS.length} বিষয় · {TOTAL_CHAPTERS} অধ্যায়</p>
+      {/* jump links — quiet rows */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <button onClick={() => go('track')} className="card card-hover p-4 text-left">
+          <BookOpenCheck className="h-[18px] w-[18px] text-[color:var(--accent)]" />
+          <p className="mt-2 text-sm font-extrabold">সিলেবাস ট্র্যাকার</p>
+          <p className="mt-0.5 text-xs text-[color:var(--muted)]">৯ বিষয় · ৭০ অধ্যায়</p>
           <div className="mt-3"><Bar pct={Math.round((metrics.chapters / TOTAL_CHAPTERS) * 100)} /></div>
         </button>
-        <button onClick={() => go('rank')} className="glass rounded-3xl p-5 text-left hover:ring-2 hover:ring-violet-400/40 transition">
-          <Flame className="h-5 w-5 text-amber-500" />
-          <p className="mt-2 font-black text-slate-900 dark:text-white">লিডারবোর্ড</p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-violet-200/60">শৃঙ্খলা স্কোরে তোমার অবস্থান</p>
-          <div className="mt-3"><Pill tone="amber">🔥 স্ট্রিক {state.fire.count} দিন</Pill></div>
+        <button onClick={() => go('rank')} className="card card-hover p-4 text-left">
+          <Flame className="h-[18px] w-[18px] text-[color:var(--warn)]" />
+          <p className="mt-2 text-sm font-extrabold">লিডারবোর্ড</p>
+          <p className="mt-0.5 text-xs text-[color:var(--muted)]">শৃঙ্খলা স্কোরে তোমার অবস্থান</p>
         </button>
-        <button onClick={() => go('hall')} className="glass rounded-3xl p-5 text-left hover:ring-2 hover:ring-violet-400/40 transition">
-          <PenLine className="h-5 w-5 text-fuchsia-500" />
-          <p className="mt-2 font-black text-slate-900 dark:text-white">পরীক্ষা হল</p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-violet-200/60">লাইভ পরীক্ষা দাও বা আয়োজন করো</p>
-          <div className="mt-3"><Pill tone="violet">🚪 রুম কোড দিয়ে</Pill></div>
+        <button onClick={() => go('hall')} className="card card-hover p-4 text-left">
+          <DoorOpen className="h-[18px] w-[18px] text-[color:var(--accent)]" />
+          <p className="mt-2 text-sm font-extrabold">পরীক্ষা হল</p>
+          <p className="mt-0.5 text-xs text-[color:var(--muted)]">বন্ধুদের সাথে লাইভ পরীক্ষা</p>
         </button>
       </div>
     </div>
