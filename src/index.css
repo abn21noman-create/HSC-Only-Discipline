@@ -16,7 +16,7 @@
   }
 }
 
-/* Soften harsh pure-white surfaces in Light Mode so it's easy on the eyes */
+/* Soften harsh pure-white surfaces in Light Mode */
 html:not(.dark) .bg-white {
   background-color: #f4f7fb;
 }
@@ -40,27 +40,22 @@ html:not(.dark) .border-slate-200\/80 {
 
 /* ---------- Mobile & polish layer ---------- */
 
-/* Smooth page feel */
 html {
   scroll-behavior: smooth;
 }
 
-/* Remove grey tap flash on mobile buttons and kill the 300ms tap delay */
 button,
 [role='button'] {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 
-/* Visible keyboard-focus ring for accessibility (mouse clicks stay clean) */
 :focus-visible {
   outline: 2px solid #3b82f6;
   outline-offset: 2px;
   border-radius: 6px;
 }
 
-/* View transition: plays whenever a section becomes visible (mounting a
-   conditional view or toggling a persistent one from display:none) */
 @keyframes pageIn {
   from {
     opacity: 0;
@@ -84,8 +79,7 @@ button,
   }
 }
 
-/* iOS Safari auto-zooms into any input smaller than 16px on focus —
-   force 16px form text on phones so focusing a field never zooms the page */
+/* iOS Safari auto-zooms into inputs smaller than 16px — never zoom the page */
 @media (max-width: 640px) {
   input,
   select,
@@ -94,7 +88,7 @@ button,
   }
 }
 
-/* iPhone home-indicator: keep sidebar/footer content clear of it */
+/* iPhone home indicator clearance */
 @supports (padding: env(safe-area-inset-bottom)) {
   aside {
     padding-bottom: env(safe-area-inset-bottom);

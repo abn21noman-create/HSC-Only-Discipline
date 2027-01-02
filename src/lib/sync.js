@@ -1,39 +1,26 @@
+// Cloud sync service — pure I/O against Supabase. No UI, no state logic.
+// Every function is safe to call without a user (no-ops in local mode).
+
 import { isSupabaseConfigured, supabase } from './supabase'
 import { todayKey } from './date'
 
-const canSync = (user) => Boolean(isSupabaseConfigured && supabase && user?.id)
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Only rows with a real cloud (uuid) id can be updated/deleted remotely.
-// Locally generated ids (t-..., r-...) have not been synced yet.
-const isCloudId = (id) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))
+// Locally generated ids (t-…, r-…) have not been synced yet.
+const isCloudId = (id) => UUID_RE.test(String(id))
+const canSync = (user) => Boolean(isSupabaseConfigured && supabase && user?.id)
 
-export async function fetchCloudSnapshot(user) {
+/** Full snapshot for the logged-in user (or null). Errors → null. */
+export async function fetchSnapshot(user) {
   if (!canSync(user)) return null
-  const today = todayKey()
 
   try {
     const [tasksRes, syllabusRes, sessionsRes, commitRes] = await Promise.all([
-      supabase
-        .from('daily_tasks')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('syllabus_progress')
-        .select('*')
-        .eq('user_id', user.id),
-      supabase
-        .from('focus_sessions')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('completed_at', { ascending: false }),
-      supabase
-        .from('commitment_logs')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('log_date', today)
-        .maybeSingle(),
+      supabase.from('daily_tasks').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
+      supabase.from('syllabus_progress').select('*').eq('user_id', user.id),
+      supabase.from('focus_sessions').select('*').eq('user_id', user.id).order('completed_at', { ascending: false }),
+      supabase.from('commitment_logs').select('*').eq('user_id', user.id).eq('log_date', todayKey()).maybeSingle(),
     ])
 
     const tasks = tasksRes.error
@@ -45,7 +32,7 @@ export async function fetchCloudSnapshot(user) {
           durationMin: t.duration_min ?? 45,
           completed: Boolean(t.completed),
           taskDate: t.task_date ?? null,
-          missed: false,
+          missed: Boolean(t.missed),
         }))
 
     const syllabusProgress = syllabusRes.error
@@ -65,15 +52,14 @@ export async function fetchCloudSnapshot(user) {
           completedAt: s.completed_at,
         }))
 
-    const commitment = commitRes.error || !commitRes.data
-      ? null
-      : {
-          pledgeSigned: Boolean(commitRes.data.pledge_signed),
-          checkedRules: Array.isArray(commitRes.data.rules_followed)
-            ? commitRes.data.rules_followed
-            : [],
-          reflection: commitRes.data.reflection || '',
-        }
+    const commitment =
+      commitRes.error || !commitRes.data
+        ? null
+        : {
+            pledgeSigned: Boolean(commitRes.data.pledge_signed),
+            checkedRules: Array.isArray(commitRes.data.rules_followed) ? commitRes.data.rules_followed : [],
+            reflection: commitRes.data.reflection || '',
+          }
 
     return { tasks, syllabusProgress, sessions, commitment }
   } catch {
@@ -81,7 +67,8 @@ export async function fetchCloudSnapshot(user) {
   }
 }
 
-export async function syncAddTask(user, task) {
+/** Insert a task; resolves with the saved row (real cloud id) or null. */
+export async function addTask(user, task) {
   if (!canSync(user)) return null
   try {
     const { data, error } = await supabase
@@ -103,33 +90,25 @@ export async function syncAddTask(user, task) {
   }
 }
 
-export async function syncToggleTask(user, taskId, completed) {
+export async function toggleTask(user, taskId, completed) {
   if (!canSync(user) || !isCloudId(taskId)) return
   try {
-    await supabase
-      .from('daily_tasks')
-      .update({ completed })
-      .eq('id', taskId)
-      .eq('user_id', user.id)
+    await supabase.from('daily_tasks').update({ completed }).eq('id', taskId).eq('user_id', user.id)
   } catch {
-    // ignore offline error
+    // offline — local state already updated
   }
 }
 
-export async function syncDeleteTask(user, taskId) {
+export async function deleteTask(user, taskId) {
   if (!canSync(user) || !isCloudId(taskId)) return
   try {
-    await supabase
-      .from('daily_tasks')
-      .delete()
-      .eq('id', taskId)
-      .eq('user_id', user.id)
+    await supabase.from('daily_tasks').delete().eq('id', taskId).eq('user_id', user.id)
   } catch {
-    // ignore offline error
+    // ignore
   }
 }
 
-export async function syncChapterStatus(user, chapterId, status) {
+export async function setChapter(user, chapterId, status) {
   if (!canSync(user)) return
   try {
     await supabase.from('syllabus_progress').upsert(
@@ -142,11 +121,11 @@ export async function syncChapterStatus(user, chapterId, status) {
       { onConflict: 'user_id,chapter_id' }
     )
   } catch {
-    // ignore offline error
+    // ignore
   }
 }
 
-export async function syncFocusSession(user, session) {
+export async function addSession(user, session) {
   if (!canSync(user)) return
   try {
     await supabase.from('focus_sessions').insert({
@@ -157,18 +136,17 @@ export async function syncFocusSession(user, session) {
       completed_at: session.completedAt || new Date().toISOString(),
     })
   } catch {
-    // ignore offline error
+    // ignore
   }
 }
 
-export async function syncCommitment(user, { pledgeSigned, checkedRules, reflection }) {
+export async function saveCommitment(user, { pledgeSigned, checkedRules, reflection }) {
   if (!canSync(user)) return
-  const today = todayKey()
   try {
     await supabase.from('commitment_logs').upsert(
       {
         user_id: user.id,
-        log_date: today,
+        log_date: todayKey(),
         pledge_signed: Boolean(pledgeSigned),
         rules_followed: checkedRules,
         reflection,
@@ -176,6 +154,6 @@ export async function syncCommitment(user, { pledgeSigned, checkedRules, reflect
       { onConflict: 'user_id,log_date' }
     )
   } catch {
-    // ignore offline error
+    // ignore
   }
 }

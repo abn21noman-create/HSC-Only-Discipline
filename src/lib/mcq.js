@@ -1,4 +1,4 @@
-// Shared validators for user-generated question bank data.
+// Shared helpers for user-generated question bank data.
 // Corrupted or hand-edited localStorage entries must never crash the UI
 // or the live exam room.
 
@@ -25,4 +25,14 @@ export function sanitizeMcqList(list) {
 
 export function sanitizeCqList(list) {
   return Array.isArray(list) ? list.filter(isValidCq) : []
+}
+
+/** Unbiased Fisher–Yates shuffle — returns a new array, input untouched. */
+export function shuffle(items) {
+  const arr = [...items]
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[arr[i], arr[j]] = [arr[j], arr[i]]
+  }
+  return arr
 }

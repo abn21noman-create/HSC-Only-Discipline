@@ -2,27 +2,15 @@ import { useEffect, useState } from 'react'
 import { X, Mail, Lock, User, LogOut, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
-// Translate common Supabase auth errors so a Bangla UI never shows raw English
+// Bangla UI must never show raw English auth errors
 function translateAuthError(message) {
   const m = String(message || '').toLowerCase()
-  if (m.includes('invalid login credentials')) {
-    return 'ইমেইল বা পাসওয়ার্ড ভুল হয়েছে। আবার চেষ্টা করুন।'
-  }
-  if (m.includes('email not confirmed')) {
-    return 'ইমেইলটি এখনও ভেরিফাই হয়নি — ইনবক্সে পাঠানো লিংকে ক্লিক করুন।'
-  }
-  if (m.includes('already registered')) {
-    return 'এই ইমেইলে আগেই অ্যাকাউন্ট আছে — লগইন করুন।'
-  }
-  if (m.includes('at least 6 characters')) {
-    return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'
-  }
-  if (m.includes('rate limit')) {
-    return 'অনেকবার চেষ্টা হয়ে গেছে — একটু পরে আবার করুন।'
-  }
-  if (m.includes('unable to validate email') || m.includes('invalid email')) {
-    return 'ইমেইল ঠিকানাটি সঠিক নয়।'
-  }
+  if (m.includes('invalid login credentials')) return 'ইমেইল বা পাসওয়ার্ড ভুল হয়েছে। আবার চেষ্টা করুন।'
+  if (m.includes('email not confirmed')) return 'ইমেইলটি এখনও ভেরিফাই হয়নি — ইনবক্সে পাঠানো লিংকে ক্লিক করুন।'
+  if (m.includes('already registered')) return 'এই ইমেইলে আগেই অ্যাকাউন্ট আছে — লগইন করুন।'
+  if (m.includes('at least 6 characters')) return 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'
+  if (m.includes('rate limit')) return 'অনেকবার চেষ্টা হয়ে গেছে — একটু পরে আবার করুন।'
+  if (m.includes('unable to validate email') || m.includes('invalid email')) return 'ইমেইল ঠিকানাটি সঠিক নয়।'
   return message
 }
 
@@ -35,7 +23,6 @@ export default function AuthModal({ isOpen, onClose, user }) {
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
 
-  // Close on Escape key
   useEffect(() => {
     if (!isOpen) return undefined
     const onKey = (e) => {
@@ -53,7 +40,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
     setMessage(null)
 
     if (!isSupabaseConfigured || !supabase) {
-      setError('Supabase কনফিগার করা নেই। লোকাল মোডে ব্যবহার করতে পারবেন।')
+      setError('Supabase কনফিগার করা নেই — এখন Local Mode-এ চলছে, ডাটা এই ব্রাউজারেই থাকবে।')
       return
     }
 
@@ -63,23 +50,18 @@ export default function AuthModal({ isOpen, onClose, user }) {
         const { error: signUpErr } = await supabase.auth.signUp({
           email,
           password,
-          options: {
-            data: { full_name: fullName.trim() || 'HSC 2028 Student' },
-          },
+          options: { data: { full_name: fullName.trim() || 'HSC 2028 Student' } },
         })
         if (signUpErr) throw signUpErr
-        setMessage('অ্যাকাউন্ট তৈরি হয়েছে! ইমেইল চেক করে ভেরিফাই করুন অথবা লগইন করুন।')
+        setMessage('অ্যাকাউন্ট তৈরি হয়েছে! ইমেইল চেক করে ভেরিফাই করুন অথবা লগইন করুন।')
       } else {
-        const { error: signInErr } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        })
+        const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password })
         if (signInErr) throw signInErr
-        setMessage('সফলভাবে লগইন হয়েছে!')
+        setMessage('সফলভাবে লগইন হয়েছে!')
         setTimeout(() => onClose(), 800)
       }
     } catch (err) {
-      setError(translateAuthError(err.message) || 'কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন।')
+      setError(translateAuthError(err.message) || 'কিছু একটা ভুল হয়েছে, আবার চেষ্টা করুন।')
     } finally {
       setLoading(false)
     }
@@ -101,9 +83,9 @@ export default function AuthModal({ isOpen, onClose, user }) {
       }}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl"
         role="dialog"
         aria-modal="true"
+        className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-2xl"
       >
         <div className="flex items-center justify-between mb-5">
           <div>
@@ -115,6 +97,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
           <button
             onClick={onClose}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-200 transition"
+            aria-label="বন্ধ করুন"
           >
             <X className="h-5 w-5" />
           </button>
@@ -136,7 +119,7 @@ export default function AuthModal({ isOpen, onClose, user }) {
 
             <div className="flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-3.5 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
-              Supabase ক্লাউড অ্যাকাউন্ট সংযুক্ত আছে
+              ক্লাউড সিঙ্ক চালু — অফলাইনে করা পড়াও ক্লাউডে যাবে
             </div>
 
             <button
@@ -151,36 +134,24 @@ export default function AuthModal({ isOpen, onClose, user }) {
         ) : (
           <div>
             <div className="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 mb-5">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login')
-                  setError(null)
-                  setMessage(null)
-                }}
-                className={`flex-1 rounded-lg py-2 text-xs font-bold transition ${
-                  mode === 'login'
-                    ? 'bg-white dark:bg-slate-950 text-blue-700 dark:text-blue-400 shadow-sm'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                লগইন
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('signup')
-                  setError(null)
-                  setMessage(null)
-                }}
-                className={`flex-1 rounded-lg py-2 text-xs font-bold transition ${
-                  mode === 'signup'
-                    ? 'bg-white dark:bg-slate-950 text-blue-700 dark:text-blue-400 shadow-sm'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                সাইন আপ
-              </button>
+              {['login', 'signup'].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    setMode(m)
+                    setError(null)
+                    setMessage(null)
+                  }}
+                  className={`flex-1 rounded-lg py-2 text-xs font-bold transition ${
+                    mode === m
+                      ? 'bg-white dark:bg-slate-950 text-blue-700 dark:text-blue-400 shadow-sm'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {m === 'login' ? 'লগইন' : 'সাইন আপ'}
+                </button>
+              ))}
             </div>
 
             {error && (
@@ -199,7 +170,9 @@ export default function AuthModal({ isOpen, onClose, user }) {
             <form onSubmit={handleSubmit} className="space-y-3.5">
               {mode === 'signup' && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">পূর্ণ নাম</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    পূর্ণ নাম
+                  </label>
                   <div className="relative">
                     <User className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
                     <input
@@ -215,7 +188,9 @@ export default function AuthModal({ isOpen, onClose, user }) {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">ইমেইল</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  ইমেইল
+                </label>
                 <div className="relative">
                   <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
                   <input
@@ -230,7 +205,9 @@ export default function AuthModal({ isOpen, onClose, user }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">পাসওয়ার্ড</label>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  পাসওয়ার্ড
+                </label>
                 <div className="relative">
                   <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
                   <input

@@ -1,30 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileQuestion, Plus, Trash2, CheckCircle2, BookOpen } from 'lucide-react'
-import { HSC_SUBJECTS } from '../data/syllabus'
-import { BUILTIN_MCQS } from '../data/questions'
-import { sanitizeCqList, sanitizeMcqList } from '../lib/mcq'
+import { HSC_SUBJECTS } from '../../data/syllabus'
+import { BUILTIN_MCQS } from '../../data/questions'
+import { sanitizeCqList, sanitizeMcqList } from '../../lib/mcq'
+import { loadJSON, saveJSON } from '../../lib/storage'
+import { uid } from '../../lib/id'
+import { Card, EmptyState } from '../../components/ui'
 
 const MCQ_KEY = 'hsc2028_custom_mcqs'
 const CQ_KEY = 'hsc2028_custom_cqs'
-
-function loadList(key) {
-  try {
-    const raw = localStorage.getItem(key)
-    const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
 
 export default function QuestionBank() {
   const [type, setType] = useState('mcq')
   const [filterSubject, setFilterSubject] = useState('all')
   // Sanitized: corrupted localStorage entries are dropped, never rendered
-  const [mcqs, setMcqs] = useState(() => sanitizeMcqList(loadList(MCQ_KEY)))
-  const [cqs, setCqs] = useState(() => sanitizeCqList(loadList(CQ_KEY)))
+  const [mcqs, setMcqs] = useState(() => sanitizeMcqList(loadJSON(MCQ_KEY, [])))
+  const [cqs, setCqs] = useState(() => sanitizeCqList(loadJSON(CQ_KEY, [])))
 
-  // MCQ Form
+  // MCQ form
   const [subject, setSubject] = useState(HSC_SUBJECTS[0].name)
   const [chapter, setChapter] = useState('')
   const [question, setQuestion] = useState('')
@@ -34,7 +27,7 @@ export default function QuestionBank() {
   const [optD, setOptD] = useState('')
   const [answer, setAnswer] = useState(0)
 
-  // CQ Form
+  // CQ form
   const [cqStem, setCqStem] = useState('')
   const [cqK, setCqK] = useState('')
   const [cqKh, setCqKh] = useState('')
@@ -42,28 +35,20 @@ export default function QuestionBank() {
   const [cqGh, setCqGh] = useState('')
 
   useEffect(() => {
-    try {
-      localStorage.setItem(MCQ_KEY, JSON.stringify(mcqs))
-      // Dispatch custom event so LiveExamRoom can refresh MCQs in same tab
-      window.dispatchEvent(new CustomEvent('hsc2028_mcqs_changed'))
-    } catch {
-      // ignore storage errors
-    }
+    saveJSON(MCQ_KEY, mcqs)
+    // Same-tab refresh signal for the exam room
+    window.dispatchEvent(new CustomEvent('hsc2028_mcqs_changed'))
   }, [mcqs])
 
   useEffect(() => {
-    try {
-      localStorage.setItem(CQ_KEY, JSON.stringify(cqs))
-    } catch {
-      // ignore storage errors
-    }
+    saveJSON(CQ_KEY, cqs)
   }, [cqs])
 
   const handleAddMcq = (e) => {
     e.preventDefault()
     if (!question.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return
     const item = {
-      id: `mcq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: uid('mcq'),
       subject,
       chapter: chapter.trim() || 'সাধারণ',
       q: question.trim(),
@@ -83,16 +68,11 @@ export default function QuestionBank() {
     e.preventDefault()
     if (!cqStem.trim()) return
     const item = {
-      id: `cq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: uid('cq'),
       subject,
       chapter: chapter.trim() || 'সাধারণ',
       stem: cqStem.trim(),
-      parts: {
-        k: cqK.trim(),
-        kh: cqKh.trim(),
-        g: cqG.trim(),
-        gh: cqGh.trim(),
-      },
+      parts: { k: cqK.trim(), kh: cqKh.trim(), g: cqG.trim(), gh: cqGh.trim() },
     }
     setCqs((prev) => [item, ...prev])
     setCqStem('')
@@ -104,12 +84,16 @@ export default function QuestionBank() {
 
   // Built-in textbook MCQs always appear alongside the student's own ones
   const allMcqs = useMemo(() => [...BUILTIN_MCQS, ...mcqs], [mcqs])
-  const filteredMcqs = filterSubject === 'all' ? allMcqs : allMcqs.filter((m) => m.subject === filterSubject)
+  const filteredMcqs =
+    filterSubject === 'all' ? allMcqs : allMcqs.filter((m) => m.subject === filterSubject)
   const filteredCqs = filterSubject === 'all' ? cqs : cqs.filter((c) => c.subject === filterSubject)
+
+  const inputCls =
+    'w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none'
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+      <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -118,6 +102,7 @@ export default function QuestionBank() {
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               এখানে যোগ করা MCQ প্রশ্নগুলো সরাসরি <strong>লাইভ এক্সাম রুমে</strong> ব্যবহার করা যাবে।
+              বিল্ট-ইন প্রশ্নগুলোও ({BUILTIN_MCQS.length}টি) একসাথে দেখা যাচ্ছে।
             </p>
           </div>
 
@@ -147,15 +132,11 @@ export default function QuestionBank() {
           </div>
         </div>
 
-        {/* Common Subject + Chapter row */}
+        {/* Common subject + chapter row */}
         <div className="grid gap-3 sm:grid-cols-2 mb-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">বিষয়</label>
-            <select
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
-            >
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">বিষয়</label>
+            <select value={subject} onChange={(e) => setSubject(e.target.value)} className={inputCls}>
               {HSC_SUBJECTS.map((s) => (
                 <option key={s.id} value={s.name}>
                   {s.name}
@@ -164,13 +145,15 @@ export default function QuestionBank() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">অধ্যায় / টপিক</label>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+              অধ্যায় / টপিক
+            </label>
             <input
               type="text"
               value={chapter}
               onChange={(e) => setChapter(e.target.value)}
-              placeholder="যেমন: ভেক্টর / গুণগত রসায়ন"
-              className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
+              placeholder="যেমন: ভেক্টর / গুণগত রসায়ন"
+              className={inputCls}
             />
           </div>
         </div>
@@ -178,7 +161,9 @@ export default function QuestionBank() {
         {type === 'mcq' ? (
           <form onSubmit={handleAddMcq} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">প্রশ্ন</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                প্রশ্ন
+              </label>
               <textarea
                 rows={2}
                 required
@@ -195,7 +180,7 @@ export default function QuestionBank() {
                 value={optA}
                 onChange={(e) => setOptA(e.target.value)}
                 placeholder="অপশন ক (A)"
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
+                className={inputCls}
               />
               <input
                 type="text"
@@ -203,7 +188,7 @@ export default function QuestionBank() {
                 value={optB}
                 onChange={(e) => setOptB(e.target.value)}
                 placeholder="অপশন খ (B)"
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
+                className={inputCls}
               />
               <input
                 type="text"
@@ -211,7 +196,7 @@ export default function QuestionBank() {
                 value={optC}
                 onChange={(e) => setOptC(e.target.value)}
                 placeholder="অপশন গ (C)"
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
+                className={inputCls}
               />
               <input
                 type="text"
@@ -219,7 +204,7 @@ export default function QuestionBank() {
                 value={optD}
                 onChange={(e) => setOptD(e.target.value)}
                 placeholder="অপশন ঘ (D)"
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
+                className={inputCls}
               />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -248,7 +233,9 @@ export default function QuestionBank() {
         ) : (
           <form onSubmit={handleAddCq} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">উদ্দীপক (Stem)</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                উদ্দীপক (Stem)
+              </label>
               <textarea
                 rows={3}
                 required
@@ -264,28 +251,28 @@ export default function QuestionBank() {
                 value={cqK}
                 onChange={(e) => setCqK(e.target.value)}
                 placeholder="ক. জ্ঞানমূলক প্রশ্ন"
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                className={inputCls}
               />
               <input
                 type="text"
                 value={cqKh}
                 onChange={(e) => setCqKh(e.target.value)}
                 placeholder="খ. অনুধাবনমূলক প্রশ্ন"
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                className={inputCls}
               />
               <input
                 type="text"
                 value={cqG}
                 onChange={(e) => setCqG(e.target.value)}
-                placeholder="গ. প্রয়োগমূলক প্রশ্ন"
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                placeholder="গ. প্রয়োগমূলক প্রশ্ন"
+                className={inputCls}
               />
               <input
                 type="text"
                 value={cqGh}
                 onChange={(e) => setCqGh(e.target.value)}
                 placeholder="ঘ. উচ্চতর দক্ষতামূলক প্রশ্ন"
-                className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                className={inputCls}
               />
             </div>
             <div className="flex justify-end pt-1">
@@ -299,10 +286,10 @@ export default function QuestionBank() {
             </div>
           </form>
         )}
-      </div>
+      </Card>
 
-      {/* Saved Questions List */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+      {/* Saved questions list */}
+      <Card>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -313,7 +300,7 @@ export default function QuestionBank() {
             onChange={(e) => setFilterSubject(e.target.value)}
             className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100"
           >
-            <option value="all">সব বিষয়</option>
+            <option value="all">সব বিষয়</option>
             {HSC_SUBJECTS.map((s) => (
               <option key={s.id} value={s.name}>
                 {s.name}
@@ -324,7 +311,7 @@ export default function QuestionBank() {
 
         {type === 'mcq' ? (
           filteredMcqs.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-8">কোনো MCQ পাওয়া যায়নি — নিজের প্রশ্ন যোগ করো!</p>
+            <EmptyState>কোনো MCQ পাওয়া যায়নি — নিজের প্রশ্ন যোগ করো!</EmptyState>
           ) : (
             <div className="space-y-3">
               {filteredMcqs.map((m, idx) => (
@@ -381,7 +368,7 @@ export default function QuestionBank() {
             </div>
           )
         ) : filteredCqs.length === 0 ? (
-          <p className="text-sm text-slate-500 text-center py-8">এখনও কোনো CQ যোগ করা হয়নি।</p>
+          <EmptyState>এখনও কোনো CQ যোগ করা হয়নি।</EmptyState>
         ) : (
           <div className="space-y-3">
             {filteredCqs.map((c, idx) => (
@@ -401,21 +388,38 @@ export default function QuestionBank() {
                   <button
                     onClick={() => setCqs((prev) => prev.filter((x) => x.id !== c.id))}
                     className="p-1.5 text-slate-400 hover:text-rose-500 transition"
+                    aria-label="প্রশ্ন ডিলিট করুন"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
                 <ul className="mt-2.5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                  {c.parts.k && <li><strong>ক.</strong> {c.parts.k}</li>}
-                  {c.parts.kh && <li><strong>খ.</strong> {c.parts.kh}</li>}
-                  {c.parts.g && <li><strong>গ.</strong> {c.parts.g}</li>}
-                  {c.parts.gh && <li><strong>ঘ.</strong> {c.parts.gh}</li>}
+                  {c.parts.k && (
+                    <li>
+                      <strong>ক.</strong> {c.parts.k}
+                    </li>
+                  )}
+                  {c.parts.kh && (
+                    <li>
+                      <strong>খ.</strong> {c.parts.kh}
+                    </li>
+                  )}
+                  {c.parts.g && (
+                    <li>
+                      <strong>গ.</strong> {c.parts.g}
+                    </li>
+                  )}
+                  {c.parts.gh && (
+                    <li>
+                      <strong>ঘ.</strong> {c.parts.gh}
+                    </li>
+                  )}
                 </ul>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </Card>
     </div>
   )
 }

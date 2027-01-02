@@ -1,18 +1,17 @@
 // Local (device-timezone) date helpers.
-// NOTE: Never use new Date().toISOString().slice(0, 10) for "today" — it returns
-// the UTC date, which is the previous day for Bangladesh (UTC+6) between
-// local midnight and 06:00. That broke streaks and "today's tasks".
+// Never use toISOString().slice(0,10) for "today" — it is the UTC date and is
+// the previous day in Bangladesh (UTC+6) between local midnight and 06:00.
 
 function pad(n) {
   return String(n).padStart(2, '0')
 }
 
-/** Returns today's LOCAL date as 'YYYY-MM-DD'. */
+/** Today's LOCAL date as 'YYYY-MM-DD'. */
 export function todayKey() {
   return dateKeyOf(new Date())
 }
 
-/** Converts any Date (or parseable value) to its LOCAL date key 'YYYY-MM-DD'. */
+/** Any Date (or parseable value) → LOCAL date key 'YYYY-MM-DD' ('' if invalid). */
 export function dateKeyOf(value) {
   const d = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(d.getTime())) return ''

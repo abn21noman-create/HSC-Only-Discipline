@@ -14,21 +14,25 @@ import {
   LogOut,
   RotateCcw,
 } from 'lucide-react'
-import { HSC_SUBJECTS } from '../data/syllabus'
-import { BUILTIN_MCQS } from '../data/questions'
-import { isSupabaseConfigured, supabase } from '../lib/supabase'
-import { sanitizeMcqList } from '../lib/mcq'
+import { HSC_SUBJECTS } from '../../data/syllabus'
+import { BUILTIN_MCQS } from '../../data/questions'
+import { isSupabaseConfigured } from '../../lib/supabase'
+import { sanitizeMcqList, shuffle } from '../../lib/mcq'
+import { loadJSON, saveJSON } from '../../lib/storage'
+import { uid } from '../../lib/id'
+import { useRoomChannel } from './useRoomChannel'
+import { Chip, EmptyState } from '../../components/ui'
 
 const DURATIONS = [1, 3, 5, 10, 15]
+const HISTORY_KEY = 'hsc2028_live_exam_history'
+const NAME_KEY = 'hsc2028_exam_name'
 
-export default function LiveExamRoom() {
-  const [studentName, setStudentName] = useState(() => {
-    try {
-      return localStorage.getItem('hsc2028_exam_name') || ''
-    } catch {
-      return ''
-    }
-  })
+export default function ExamRoom() {
+  // ---- Identity ----
+  const [studentName, setStudentName] = useState(() => loadJSON(NAME_KEY, ''))
+  const myIdRef = useRef(uid('u'))
+
+  // ---- Room setup ----
   const [roomCodeInput, setRoomCodeInput] = useState('')
   const [subject, setSubject] = useState(HSC_SUBJECTS[0].name)
   const [durationMin, setDurationMin] = useState(5)
@@ -39,18 +43,14 @@ export default function LiveExamRoom() {
   const [isHost, setIsHost] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  // Custom Question Bank folders (loaded from localStorage)
-  // Use a version counter to force re-read when MCQs change
+  // ---- Question pool (built-in + student's own, from localStorage) ----
   const [mcqVersion, setMcqVersion] = useState(0)
 
   useEffect(() => {
-    // Refresh on mount and when entering lobby
     setMcqVersion((v) => v + 1)
-    // Listen for storage changes from QuestionBank in another tab
     const onStorage = (e) => {
       if (e.key === 'hsc2028_custom_mcqs') setMcqVersion((v) => v + 1)
     }
-    // Listen for custom event from QuestionBank in same tab
     const onMcqsChanged = () => setMcqVersion((v) => v + 1)
     window.addEventListener('storage', onStorage)
     window.addEventListener('hsc2028_mcqs_changed', onMcqsChanged)
@@ -61,11 +61,8 @@ export default function LiveExamRoom() {
   }, [phase])
 
   const customMcqs = useMemo(() => {
-    // Built-in textbook MCQs are always available for live exams,
-    // merged with the student's own saved questions.
     try {
-      const raw = localStorage.getItem('hsc2028_custom_mcqs')
-      const userMcqs = sanitizeMcqList(raw ? JSON.parse(raw) : [])
+      const userMcqs = sanitizeMcqList(loadJSON('hsc2028_custom_mcqs', []))
       return [...BUILTIN_MCQS, ...userMcqs]
     } catch {
       return [...BUILTIN_MCQS]
@@ -86,198 +83,108 @@ export default function LiveExamRoom() {
   const [selectedFolder, setSelectedFolder] = useState('')
   const [questionCount, setQuestionCount] = useState(5)
   const [examQuestions, setExamQuestions] = useState([])
+  const availableInFolder = useMemo(() => folderMap[selectedFolder] || [], [selectedFolder, folderMap])
 
-  // Get the available questions in the currently selected folder
-  const availableInFolder = useMemo(() => {
-    return folderMap[selectedFolder] || []
-  }, [selectedFolder, folderMap])
-
-  // Realtime state
+  // ---- Realtime state ----
   const [participants, setParticipants] = useState([])
   const [leaderboard, setLeaderboard] = useState([])
-  const channelRef = useRef(null)
-  const myIdRef = useRef(`u-${Math.random().toString(36).slice(2, 9)}`)
-  // Exam broadcast bookkeeping: lets the host re-send the running exam to
-  // late joiners, and lets every receiver ignore duplicate broadcasts
-  // (idempotent via examId).
-  const phaseRef = useRef(phase)
-  const isHostRef = useRef(isHost)
-  const lastExamPayloadRef = useRef(null)
-  const myExamIdRef = useRef(null)
-  // For the deadline-based exam clock
-  const startedAtRef = useRef(startedAt)
-  const examDurationRef = useRef(durationMin)
-  phaseRef.current = phase
-  isHostRef.current = isHost
-  startedAtRef.current = startedAt
-  examDurationRef.current = durationMin
 
-  // Exam state
+  // ---- Exam state (ephemeral — intentionally NOT in the global store) ----
   const [currentIdx, setCurrentIdx] = useState(0)
   const [answers, setAnswers] = useState({})
   const [timeLeft, setTimeLeft] = useState(durationMin * 60)
   const [tabWarnings, setTabWarnings] = useState(0)
   const [startedAt, setStartedAt] = useState(null)
+  const startedAtRef = useRef(startedAt)
+  const examDurationRef = useRef(durationMin)
+  const phaseRef = useRef(phase)
+  const isHostRef = useRef(isHost)
+  const lastExamPayloadRef = useRef(null)
+  const myExamIdRef = useRef(null)
+  phaseRef.current = phase
+  isHostRef.current = isHost
+  startedAtRef.current = startedAt
+  examDurationRef.current = durationMin
 
-  // Persisted past exam leaderboards
+  // ---- Persisted past exam leaderboards ----
   const [examHistory, setExamHistory] = useState(() => {
-    try {
-      const raw = localStorage.getItem('hsc2028_live_exam_history')
-      const parsed = raw ? JSON.parse(raw) : []
-      return Array.isArray(parsed) ? parsed : []
-    } catch {
-      return []
-    }
+    const list = loadJSON(HISTORY_KEY, [])
+    return Array.isArray(list) ? list : []
   })
 
   useEffect(() => {
-    try {
-      localStorage.setItem('hsc2028_live_exam_history', JSON.stringify(examHistory))
-    } catch {
-      // ignore storage errors
-    }
+    saveJSON(HISTORY_KEY, examHistory)
   }, [examHistory])
 
   const displayName = studentName.trim() || 'HSC শিক্ষার্থী'
 
   useEffect(() => {
-    try {
-      if (studentName.trim()) {
-        localStorage.setItem('hsc2028_exam_name', studentName.trim())
-      }
-    } catch {
-      // ignore storage errors
-    }
+    if (studentName.trim()) saveJSON(NAME_KEY, studentName.trim())
   }, [studentName])
 
-  // Subscribe to Supabase Realtime channel when inside a room
-  useEffect(() => {
-    if (!activeRoom) return
-
-    const me = {
-      id: myIdRef.current,
-      name: displayName,
-      isHost,
-    }
-
-    if (!isSupabaseConfigured || !supabase) {
-      setParticipants([me])
-      return
-    }
-
-    const channel = supabase.channel(`hsc-live-room-${activeRoom}`, {
-      config: { presence: { key: myIdRef.current } },
-    })
-
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        try {
-          const state = channel.presenceState()
-          const list = Object.values(state)
-            .flat()
-            .map((p) => ({ id: p.id, name: p.name, isHost: p.isHost }))
-          setParticipants(list)
-        } catch {
-          // ignore presence sync errors
-        }
+  // ---- Realtime channel ----
+  const { send } = useRoomChannel({
+    roomCode: activeRoom,
+    myId: myIdRef.current,
+    profile: { name: displayName, isHost },
+    // Host + running exam → payload for late joiners
+    getRebroadcast: () =>
+      isHostRef.current && phaseRef.current === 'exam' ? lastExamPayloadRef.current : null,
+    onPresence: (list) => setParticipants(Array.isArray(list) ? list : []),
+    onStartExam: (payload) => {
+      if (!payload) return
+      // Ignore duplicate/re-broadcast of the exam I'm already taking
+      if (payload.examId && payload.examId === myExamIdRef.current) return
+      myExamIdRef.current = payload.examId ?? null
+      if (payload.durationMin) {
+        setDurationMin(payload.durationMin)
+        setTimeLeft(payload.durationMin * 60)
+      }
+      if (payload.subject) setSubject(payload.subject)
+      if (Array.isArray(payload.questions) && payload.questions.length > 0) {
+        setExamQuestions(payload.questions)
+      }
+      setAnswers({})
+      setCurrentIdx(0)
+      setTabWarnings(0)
+      setStartedAt(Date.now())
+      setPhase('exam')
+    },
+    onScore: (payload) => {
+      if (!payload?.id) return
+      setLeaderboard((prev) => {
+        const rest = prev.filter((r) => r.id !== payload.id)
+        return [...rest, payload].sort(
+          (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
+        )
       })
-      .on('presence', { event: 'join' }, () => {
-        // A late joiner never saw the original start_exam broadcast. If I am
-        // the host and an exam is running, resend it — receivers dedupe via
-        // examId, so this is a no-op for everyone already in the exam.
-        if (!isHostRef.current || phaseRef.current !== 'exam') return
-        const payload = lastExamPayloadRef.current
-        if (!payload) return
-        Promise.resolve(
-          channelRef.current?.send({ type: 'broadcast', event: 'start_exam', payload })
-        ).catch(() => {
-          // ignore broadcast failures
-        })
-      })
-      .on('broadcast', { event: 'start_exam' }, ({ payload }) => {
-        try {
-          if (!payload) return
-          // Ignore duplicate/echo broadcasts of the same exam run
-          if (payload.examId && payload.examId === myExamIdRef.current) return
-          myExamIdRef.current = payload.examId ?? null
-          if (payload?.durationMin) {
-            setDurationMin(payload.durationMin)
-            setTimeLeft(payload.durationMin * 60)
-          }
-          if (payload?.subject) setSubject(payload.subject)
-          if (Array.isArray(payload?.questions) && payload.questions.length > 0) {
-            setExamQuestions(payload.questions)
-          }
-          setAnswers({})
-          setCurrentIdx(0)
-          setTabWarnings(0)
-          setStartedAt(Date.now())
-          setPhase('exam')
-        } catch {
-          // ignore broadcast errors
-        }
-      })
-      .on('broadcast', { event: 'submit_score' }, ({ payload }) => {
-        try {
-          if (!payload?.id) return
-          setLeaderboard((prev) => {
-            const filtered = prev.filter((r) => r.id !== payload.id)
-            return [...filtered, payload].sort(
-              (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
-            )
-          })
-        } catch {
-          // ignore score submission errors
-        }
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          try {
-            await channel.track(me)
-          } catch {
-            // ignore track errors
-          }
-        }
-      })
+    },
+  })
 
-    channelRef.current = channel
-    return () => {
-      channel.unsubscribe()
-      channelRef.current = null
-    }
-  }, [activeRoom, displayName, isHost])
-
-  // Keep a ref to the latest handleSubmitExam so the countdown timer
-  // never calls a stale closure when auto-submitting at 0.
+  // Keep the latest submit handler reachable for the auto-submit effect
   const handleSubmitExamRef = useRef(() => {})
 
-  // Countdown timer during exam — computed from a fixed deadline (exam start
-  // + duration) so interval drift and background-tab throttling cannot give
-  // anyone extra time. Pure updater — no side effects inside.
+  // ---- Deadline-based exam clock (throttling cannot add extra time) ----
   useEffect(() => {
-    if (phase !== 'exam') return
-    const deadline =
-      (startedAtRef.current ?? Date.now()) + examDurationRef.current * 60 * 1000
+    if (phase !== 'exam') return undefined
+    const deadline = (startedAtRef.current ?? Date.now()) + examDurationRef.current * 60 * 1000
     const timer = setInterval(() => {
-      const remain = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
-      setTimeLeft(remain)
+      setTimeLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)))
     }, 500)
     return () => clearInterval(timer)
   }, [phase])
 
-  // Auto-submit exactly once when the clock hits 0 during the exam
+  // Auto-submit exactly once when the clock hits 0
   useEffect(() => {
     if (phase !== 'exam' || timeLeft > 0) return
     handleSubmitExamRef.current()
   }, [phase, timeLeft])
 
-  // Anti-cheat tab switch detection
+  // ---- Anti-cheat: tab switch detection ----
   useEffect(() => {
-    if (phase !== 'exam') return
+    if (phase !== 'exam') return undefined
     const onVisibility = () => {
-      if (document.hidden) {
-        setTabWarnings((w) => w + 1)
-      }
+      if (document.hidden) setTabWarnings((w) => w + 1)
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
@@ -287,13 +194,12 @@ export default function LiveExamRoom() {
 
   const score = useMemo(
     () =>
-      activeQuestions.reduce(
-        (acc, item, idx) => (answers[idx] === item.answer ? acc + 1 : acc),
-        0
-      ),
+      activeQuestions.reduce((acc, item, idx) => (answers[idx] === item.answer ? acc + 1 : acc), 0),
     [answers, activeQuestions]
   )
+  const accuracy = activeQuestions.length ? Math.round((score / activeQuestions.length) * 100) : 0
 
+  // ---- Actions ----
   const handleCreateRoom = () => {
     const code = `HSC-${Math.floor(1000 + Math.random() * 9000)}`
     setIsHost(true)
@@ -315,43 +221,32 @@ export default function LiveExamRoom() {
     const pool = folderMap[selectedFolder] || availableInFolder
     if (pool.length === 0) return
     const count = Math.min(Math.max(1, Number(questionCount) || pool.length), pool.length)
-    // Fisher–Yates shuffle (unbiased, unlike sort-by-random)
-    const shuffled = [...pool]
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1))
-      ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
-    }
-    const chosen = shuffled.slice(0, count)
+    const chosen = shuffle(pool).slice(0, count)
     const chosenSubject = selectedFolder || subject
     const examId = Date.now()
 
-    setExamQuestions(chosen)
+    const payload = { durationMin, subject: chosenSubject, questions: chosen, examId }
+
     setSubject(chosenSubject)
+    setExamQuestions(chosen)
     setAnswers({})
     setCurrentIdx(0)
     setTabWarnings(0)
     setTimeLeft(durationMin * 60)
     setStartedAt(Date.now())
     setPhase('exam')
-    // Fresh round: clear the previous round's leaderboard so old scores
-    // never mix with the new exam's results.
+    // Fresh round → clear the previous round's leaderboard
     setLeaderboard([])
     myExamIdRef.current = examId
-    lastExamPayloadRef.current = { durationMin, subject: chosenSubject, questions: chosen, examId }
+    lastExamPayloadRef.current = payload
 
-    Promise.resolve(
-      channelRef.current?.send({
-        type: 'broadcast',
-        event: 'start_exam',
-        payload: lastExamPayloadRef.current,
-      })
-    ).catch(() => {
-      // ignore broadcast failures (e.g. local practice mode)
-    })
+    send('start_exam', payload)
   }
 
   const handleSubmitExam = () => {
-    const timeSec = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 1000)) : durationMin * 60
+    const timeSec = startedAt
+      ? Math.max(1, Math.round((Date.now() - startedAt) / 1000))
+      : durationMin * 60
     const entry = {
       id: myIdRef.current,
       name: displayName,
@@ -366,7 +261,7 @@ export default function LiveExamRoom() {
     )
     setLeaderboard(nextBoard)
 
-    // Save/update this room's leaderboard in history so it can be viewed later
+    // Save this room's leaderboard in history for later viewing
     const record = {
       roomCode: activeRoom,
       subject,
@@ -375,21 +270,10 @@ export default function LiveExamRoom() {
     }
     setExamHistory((hist) => [record, ...hist.filter((h) => h.roomCode !== activeRoom)].slice(0, 10))
 
-    Promise.resolve(
-      channelRef.current?.send({
-        type: 'broadcast',
-        event: 'submit_score',
-        payload: entry,
-      })
-    ).catch(() => {
-      // ignore broadcast failures (e.g. local practice mode)
-    })
-
+    send('submit_score', entry)
     setPhase('result')
   }
 
-  // Keep the ref in sync so the countdown auto-submit always uses the
-  // latest answers, score, questions, etc.
   handleSubmitExamRef.current = handleSubmitExam
 
   const handleLeaveRoom = () => {
@@ -399,16 +283,16 @@ export default function LiveExamRoom() {
     setLeaderboard([])
     setAnswers({})
     setTabWarnings(0)
+    lastExamPayloadRef.current = null
+    myExamIdRef.current = null
   }
 
   const copyCode = () => {
     if (!activeRoom) return
     try {
-      Promise.resolve(navigator.clipboard?.writeText(activeRoom)).catch(() => {
-        // clipboard may be unavailable over plain http
-      })
+      Promise.resolve(navigator.clipboard?.writeText(activeRoom)).catch(() => {})
     } catch {
-      // ignore clipboard errors
+      // clipboard may be unavailable over plain http
     }
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
@@ -418,9 +302,6 @@ export default function LiveExamRoom() {
   const secs = String(timeLeft % 60).padStart(2, '0')
   const currentQ = activeQuestions[currentIdx] || activeQuestions[0]
   const answeredCount = Object.keys(answers).length
-  const accuracy = activeQuestions.length
-    ? Math.round((score / activeQuestions.length) * 100)
-    : 0
 
   return (
     <div className="space-y-6">
@@ -428,13 +309,13 @@ export default function LiveExamRoom() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 mb-2">
+            <Chip tone="green" className="mb-2">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
               {isSupabaseConfigured ? 'Supabase Realtime সংযুক্ত' : 'লোকাল প্র্যাকটিস মোড'}
-            </span>
+            </Chip>
             <h2 className="text-2xl font-bold text-slate-900 dark:text-white">লাইভ এক্সাম রুম</h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              একই রুম কোড দিয়ে বন্ধুদের সাথে রিয়েলটাইম পরীক্ষা, টাইমার ও লাইভ লিডারবোর্ড।
+              একই রুম কোড দিয়ে বন্ধুদের সাথে রিয়েলটাইম পরীক্ষা, টাইমার ও লাইভ লিডারবোর্ড।
             </p>
           </div>
 
@@ -446,6 +327,7 @@ export default function LiveExamRoom() {
                   onClick={copyCode}
                   className="text-blue-600 dark:text-blue-400 hover:text-blue-800 transition"
                   title="Copy Code"
+                  aria-label="কোড কপি করুন"
                 >
                   {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
                 </button>
@@ -485,13 +367,14 @@ export default function LiveExamRoom() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">প্রশ্ন ফোল্ডার (Question Bank)</label>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                      প্রশ্ন ফোল্ডার (Question Bank)
+                    </label>
                     <select
                       value={selectedFolder}
                       onChange={(e) => {
-                        const val = e.target.value
-                        setSelectedFolder(val)
-                        const poolLen = folderMap[val]?.length || 0
+                        setSelectedFolder(e.target.value)
+                        const poolLen = folderMap[e.target.value]?.length || 0
                         if (poolLen > 0) setQuestionCount(Math.min(10, poolLen))
                       }}
                       className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:border-blue-500 focus:outline-none"
@@ -511,7 +394,7 @@ export default function LiveExamRoom() {
                   </div>
                   <div>
                     <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
-                      কয়টি MCQ দিবে? (সর্বোচ্চ {availableInFolder.length}টি)
+                      কয়টি MCQ দিবে? (সর্বোচ্চ {availableInFolder.length}টি)
                     </label>
                     <input
                       type="number"
@@ -527,7 +410,9 @@ export default function LiveExamRoom() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">সময় (মিনিট)</label>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                      সময় (মিনিট)
+                    </label>
                     <select
                       value={durationMin}
                       onChange={(e) => setDurationMin(Number(e.target.value))}
@@ -557,10 +442,10 @@ export default function LiveExamRoom() {
                 <div>
                   <div className="flex items-center gap-2 text-slate-800 dark:text-slate-100 font-bold mb-2">
                     <Users className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                    কোড দিয়ে রুমে যোগ দিন
+                    কোড দিয়ে রুমে যোগ দিন
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                    তোমার বন্ধুর পাঠানো রুম কোড নিচে লিখে সরাসরি লাইভ পরীক্ষায় যোগ দাও।
+                    তোমার বন্ধুর পাঠানো রুম কোড নিচে লিখে সরাসরি লাইভ পরীক্ষায় যোগ দাও।
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -584,7 +469,7 @@ export default function LiveExamRoom() {
           </div>
         )}
 
-        {/* Saved Past Exam Leaderboards (viewable anytime after exams) */}
+        {/* Saved past exam leaderboards */}
         {phase === 'idle' && examHistory.length > 0 && (
           <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 space-y-4">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -618,10 +503,10 @@ export default function LiveExamRoom() {
                               idx === 0
                                 ? 'bg-amber-400 text-slate-950'
                                 : idx === 1
-                                ? 'bg-slate-300 text-slate-900'
-                                : idx === 2
-                                ? 'bg-orange-400 text-slate-950'
-                                : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                                  ? 'bg-slate-300 text-slate-900'
+                                  : idx === 2
+                                    ? 'bg-orange-400 text-slate-950'
+                                    : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                             }`}
                           >
                             {idx + 1}
@@ -639,21 +524,21 @@ export default function LiveExamRoom() {
             </div>
           </div>
         )}
+
+        {/* LOBBY */}
         {phase === 'lobby' && (
           <div className="mt-6 grid gap-5 lg:grid-cols-3">
             <div className="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">ওয়েটিং লবি</h3>
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">ওয়েটিং লবি</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    বিষয়: <strong className="text-slate-700 dark:text-slate-200">{subject}</strong> • সময়:{' '}
+                    বিষয়: <strong className="text-slate-700 dark:text-slate-200">{selectedFolder || subject}</strong> • সময়:{' '}
                     <strong className="text-slate-700 dark:text-slate-200">{durationMin} মিনিট</strong> • প্রশ্ন:{' '}
-                    <strong className="text-slate-700 dark:text-slate-200">{activeQuestions.length}টি MCQ</strong>
+                    <strong className="text-slate-700 dark:text-slate-200">{availableInFolder.length}টি পুল</strong>
                   </p>
                 </div>
-                <span className="rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                  {participants.length} জন অনলাইনে
-                </span>
+                <Chip tone="green">{participants.length} জন অনলাইনে</Chip>
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2 mb-6">
@@ -682,7 +567,9 @@ export default function LiveExamRoom() {
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white hover:bg-blue-700 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Play className="h-4 w-4" />
-                  {selectedFolder && availableInFolder.length > 0 ? 'সবার জন্য পরীক্ষা শুরু করুন' : 'ফোল্ডার নির্বাচন করুন'}
+                  {selectedFolder && availableInFolder.length > 0
+                    ? 'সবার জন্য পরীক্ষা শুরু করুন'
+                    : 'ফোল্ডার নির্বাচন করুন'}
                 </button>
               ) : (
                 <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">
@@ -692,15 +579,16 @@ export default function LiveExamRoom() {
             </div>
 
             <div className="rounded-2xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/70 dark:bg-blue-500/10 p-5 text-xs text-slate-700 dark:text-slate-300 space-y-2.5">
-              <h4 className="font-bold text-blue-800 dark:text-blue-300 text-sm">পরীক্ষার নিয়মাবলী</h4>
-              <p>• সময় শেষ হলে পরীক্ষা স্বয়ংক্রিয়ভাবে সাবমিট হয়ে যাবে।</p>
-              <p>• পরীক্ষার সময় অন্য ট্যাবে গেলে ওয়ার্নিং কাউন্ট হবে (Anti-Cheat)।</p>
+              <h4 className="font-bold text-blue-800 dark:text-blue-300 text-sm">পরীক্ষার নিয়মাবলী</h4>
+              <p>• সময় শেষ হলে পরীক্ষা স্বয়ংক্রিয়ভাবে সাবমিট হয়ে যাবে।</p>
+              <p>• পরীক্ষার সময় অন্য ট্যাবে গেলে ওয়ার্নিং কাউন্ট হবে (Anti-Cheat)।</p>
+              <p>• পরীক্ষা চলাকালীন রুমে ঢোকা বন্ধুও একই প্রশ্ন পাবে (Late Join)।</p>
               <p>• সাবমিট করার সাথে সাথে লাইভ লিডারবোর্ডে র‍্যাংক দেখাবে।</p>
             </div>
           </div>
         )}
 
-        {/* EXAM: Active Quiz */}
+        {/* EXAM */}
         {phase === 'exam' && (
           <div className="mt-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-4 py-3">
@@ -716,7 +604,7 @@ export default function LiveExamRoom() {
                   {mins}:{secs}
                 </span>
                 <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  উত্তর দেওয়া হয়েছে: {answeredCount}/{activeQuestions.length}
+                  উত্তর দেওয়া হয়েছে: {answeredCount}/{activeQuestions.length}
                 </span>
               </div>
 
@@ -728,7 +616,7 @@ export default function LiveExamRoom() {
               )}
             </div>
 
-            {/* Question Palette */}
+            {/* Palette */}
             <div className="flex flex-wrap gap-2">
               {activeQuestions.map((_, idx) => {
                 const answered = answers[idx] !== undefined
@@ -741,8 +629,8 @@ export default function LiveExamRoom() {
                       active
                         ? 'border-blue-600 bg-blue-600 text-white'
                         : answered
-                        ? 'border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+                          ? 'border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {idx + 1}
@@ -751,57 +639,57 @@ export default function LiveExamRoom() {
               })}
             </div>
 
-            {/* Active Question Card */}
+            {/* Question card */}
             {currentQ ? (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5">
-              <p className="text-base font-bold text-slate-900 dark:text-white mb-4">
-                প্রশ্ন {currentIdx + 1}: {currentQ.q}
-              </p>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {currentQ.options.map((opt, optIdx) => {
-                  const selected = answers[currentIdx] === optIdx
-                  return (
-                    <button
-                      key={optIdx}
-                      onClick={() => setAnswers((prev) => ({ ...prev, [currentIdx]: optIdx }))}
-                      className={`rounded-xl border px-4 py-3 text-left text-sm font-medium transition ${
-                        selected
-                          ? 'border-blue-600 bg-blue-50 dark:bg-blue-500/20 text-blue-800 dark:text-blue-200 font-semibold'
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-blue-400'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex gap-2">
-                  <button
-                    disabled={currentIdx === 0}
-                    onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40"
-                  >
-                    ← আগের প্রশ্ন
-                  </button>
-                  <button
-                    disabled={currentIdx === activeQuestions.length - 1}
-                    onClick={() => setCurrentIdx((i) => Math.min(activeQuestions.length - 1, i + 1))}
-                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40"
-                  >
-                    পরের প্রশ্ন →
-                  </button>
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5">
+                <p className="text-base font-bold text-slate-900 dark:text-white mb-4">
+                  প্রশ্ন {currentIdx + 1}: {currentQ.q}
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {currentQ.options.map((opt, optIdx) => {
+                    const selected = answers[currentIdx] === optIdx
+                    return (
+                      <button
+                        key={optIdx}
+                        onClick={() => setAnswers((prev) => ({ ...prev, [currentIdx]: optIdx }))}
+                        className={`rounded-xl border px-4 py-3 text-left text-sm font-medium transition ${
+                          selected
+                            ? 'border-blue-600 bg-blue-50 dark:bg-blue-500/20 text-blue-800 dark:text-blue-200 font-semibold'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-blue-400'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    )
+                  })}
                 </div>
 
-                <button
-                  onClick={handleSubmitExam}
-                  className="rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 transition shadow-sm"
-                >
-                  সাবমিট করুন
-                </button>
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex gap-2">
+                    <button
+                      disabled={currentIdx === 0}
+                      onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40"
+                    >
+                      ← আগের প্রশ্ন
+                    </button>
+                    <button
+                      disabled={currentIdx === activeQuestions.length - 1}
+                      onClick={() => setCurrentIdx((i) => Math.min(activeQuestions.length - 1, i + 1))}
+                      className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40"
+                    >
+                      পরের প্রশ্ন →
+                    </button>
+                  </div>
+
+                  <button
+                    onClick={handleSubmitExam}
+                    className="rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 transition shadow-sm"
+                  >
+                    সাবমিট করুন
+                  </button>
+                </div>
               </div>
-            </div>
             ) : (
               <div className="rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 p-5 text-sm font-semibold text-amber-800 dark:text-amber-300">
                 কোনো প্রশ্ন পাওয়া যায়নি। সাবমিট করে রুম ছেড়ে যান।
@@ -810,7 +698,7 @@ export default function LiveExamRoom() {
           </div>
         )}
 
-        {/* RESULT: Score + Live Leaderboard + Review */}
+        {/* RESULT */}
         {phase === 'result' && (
           <div className="mt-6 space-y-6">
             <div className="grid gap-4 sm:grid-cols-3">
@@ -821,16 +709,20 @@ export default function LiveExamRoom() {
                 </p>
               </div>
               <div className="rounded-2xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/15 p-5 text-center">
-                <p className="text-xs text-blue-700 dark:text-blue-300 font-semibold">নির্ভুলতা (Accuracy)</p>
+                <p className="text-xs text-blue-700 dark:text-blue-300 font-semibold">
+                  নির্ভুলতা (Accuracy)
+                </p>
                 <p className="text-3xl font-extrabold text-blue-700 dark:text-blue-300 mt-1">{accuracy}%</p>
               </div>
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-5 text-center">
                 <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold">ট্যাব পরিবর্তন</p>
-                <p className="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">{tabWarnings} বার</p>
+                <p className="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">
+                  {tabWarnings} বার
+                </p>
               </div>
             </div>
 
-            {/* Live Room Leaderboard */}
+            {/* Leaderboard */}
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -854,20 +746,29 @@ export default function LiveExamRoom() {
                       <th className="py-2.5 px-3">Rank</th>
                       <th className="py-2.5 px-3">নাম</th>
                       <th className="py-2.5 px-3 text-right">স্কোর</th>
-                      <th className="py-2.5 px-3 text-right">সময়</th>
-                      <th className="py-2.5 px-3 text-right">ওয়ার্নিং</th>
+                      <th className="py-2.5 px-3 text-right">সময়</th>
+                      <th className="py-2.5 px-3 text-right">ওয়ার্নিং</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800">
                     {leaderboard.map((row, idx) => (
-                      <tr key={row.id} className={row.id === myIdRef.current ? 'bg-blue-50/60 dark:bg-blue-500/15' : ''}>
+                      <tr
+                        key={row.id}
+                        className={row.id === myIdRef.current ? 'bg-blue-50/60 dark:bg-blue-500/15' : ''}
+                      >
                         <td className="py-2.5 px-3 font-bold text-blue-700 dark:text-blue-400">#{idx + 1}</td>
-                        <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">{row.name}</td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">
+                          {row.name}
+                        </td>
                         <td className="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
                           {row.score}/{row.total}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300">{row.timeSec}s</td>
-                        <td className="py-2.5 px-3 text-right text-amber-600 dark:text-amber-400">{row.tabWarnings}</td>
+                        <td className="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300">
+                          {row.timeSec}s
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-amber-600 dark:text-amber-400">
+                          {row.tabWarnings}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -875,7 +776,7 @@ export default function LiveExamRoom() {
               </div>
             </div>
 
-            {/* Answer Review */}
+            {/* Review */}
             <div className="space-y-3">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">উত্তরপত্র পর্যালোচনা</h3>
               {activeQuestions.map((item, idx) => {
@@ -897,11 +798,16 @@ export default function LiveExamRoom() {
                           {idx + 1}. {item.q}
                         </p>
                         <p className="text-xs mt-1 text-slate-600 dark:text-slate-400">
-                          সঠিক উত্তর: <strong className="text-emerald-700 dark:text-emerald-400">{item.options?.[item.answer] ?? '—'}</strong>
+                          সঠিক উত্তর:{' '}
+                          <strong className="text-emerald-700 dark:text-emerald-400">
+                            {item.options?.[item.answer] ?? '—'}
+                          </strong>
                           {chosen !== undefined && chosen !== item.answer && (
                             <>
                               {' '}• তোমার উত্তর:{' '}
-                              <strong className="text-rose-600 dark:text-rose-400">{item.options[chosen]}</strong>
+                              <strong className="text-rose-600 dark:text-rose-400">
+                                {item.options[chosen]}
+                              </strong>
                             </>
                           )}
                         </p>
@@ -917,6 +823,10 @@ export default function LiveExamRoom() {
               })}
             </div>
           </div>
+        )}
+
+        {phase === 'idle' && examHistory.length === 0 && (
+          <EmptyState>এখনও কোনো এক্সাম হয়নি — রুম বানিয়ে বন্ধুদের চ্যালেঞ্জ করো!</EmptyState>
         )}
       </div>
     </div>
