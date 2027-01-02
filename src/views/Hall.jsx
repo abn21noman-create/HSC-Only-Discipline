@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, LogOut, Play, Radio, ShieldAlert, Trophy, Users } from 'lucide-react'
+import { Check, Copy, DoorOpen, LogOut, Play, Radio, ShieldAlert, Trophy, Users } from 'lucide-react'
 import { QUIZ_BANK } from '../data/bank'
 import { SUBJECT_NAMES } from '../data/curriculum'
 import { cleanMcqs, grade, pickQuestions, stripKey } from '../core/quiz'
 import { db, cloudOn } from '../core/supabase'
 import { uid } from '../core/util'
 import { useApp } from '../core/store'
-import { Btn, Empty, Pill } from '../ui/kit'
+import { Btn, Empty, PageHeader, Pill } from '../ui/kit'
 
 const LETTERS = ['ক', 'খ', 'গ', 'ঘ']
 const DURATIONS = [1, 3, 5, 10, 15]
@@ -310,57 +310,52 @@ export default function Hall() {
   const q = questions[idx] || questions[0]
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-black text-slate-900 dark:text-white">পরীক্ষা হল</h1>
-          <p className="text-xs text-slate-500 dark:text-violet-200/60">
-            রুম কোড দিয়ে বন্ধুদের সাথে একই সময়ে একই প্রশ্ন — লাইভ লিডারবোর্ডসহ।
-          </p>
-        </div>
-        {room && (
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2 rounded-xl bg-violet-100 dark:bg-violet-400/10 px-4 py-2">
-              <span className="text-xs font-black text-violet-700 dark:text-violet-300">{room}</span>
-              <button onClick={copyCode} aria-label="কোড কপি" className="text-violet-500 hover:text-violet-700">
-                {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
-              </button>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="লাইভ"
+        title="পরীক্ষা হল"
+        sub="রুম কোড দিয়ে বন্ধুদের সাথে একই সময়ে একই প্রশ্ন — লাইভ লিডারবোর্ডসহ।"
+        right={
+          room && (
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 rounded-lg border border-[color:var(--border)] bg-[color:var(--surface-2)] px-3 py-1.5">
+                <span className="num text-sm font-extrabold text-[color:var(--accent-strong)]">{room}</span>
+                <button onClick={copyCode} aria-label="কোড কপি" className="text-[color:var(--muted)] hover:text-[color:var(--accent)]">
+                  {copied ? <Check className="h-4 w-4" style={{ color: 'var(--ok)' }} /> : <Copy className="h-4 w-4" />}
+                </button>
+              </div>
+              <Btn tone="danger" size="sm" onClick={leaveRoom}>
+                <LogOut className="h-3.5 w-3.5" /> বেরোও
+              </Btn>
             </div>
-            <Btn tone="danger" onClick={leaveRoom}>
-              <LogOut className="h-4 w-4" /> বেরোও
-            </Btn>
-          </div>
-        )}
-      </div>
+          )
+        }
+      />
 
       {/* IDLE */}
       {phase === 'idle' && (
         <>
-          <div className="glass rounded-3xl p-5 sm:p-6">
-            <p className="text-xs font-bold text-slate-500 dark:text-violet-200/60 mb-1.5">তোমার নাম (লিডারবোর্ডে দেখাবে)</p>
+          <section className="card p-5">
+            <p className="eyebrow mb-1.5">তোমার নাম (লিডারবোর্ডে দেখাবে)</p>
             <input
               value={studentName}
               onChange={(e) => setStudentName(e.target.value)}
               placeholder="যেমন: তানভীর / নুসরাত"
-              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-400"
+              className="input"
             />
             {!cloudOn && (
-              <p className="mt-2 text-xs font-semibold text-amber-500">
+              <p className="mt-2 text-xs font-bold text-[color:var(--warn)]">
                 ⚠️ ক্লাউড কনফিগার নেই — এখন শুধু একক প্র্যাকটিস মোডে পরীক্ষা চলবে।
               </p>
             )}
-          </div>
+          </section>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="glass rounded-3xl p-5 space-y-4">
-              <p className="flex items-center gap-2 font-black text-slate-900 dark:text-white">
-                <Radio className="h-5 w-5 text-fuchsia-500" /> রুম তৈরি করো (Host)
+            <section className="card space-y-4 p-5">
+              <p className="flex items-center gap-2 text-[15px] font-extrabold">
+                <Radio className="h-4 w-4 text-[color:var(--accent)]" /> রুম তৈরি করো (Host)
               </p>
-              <select
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-400"
-              >
+              <select value={subject} onChange={(e) => setSubject(e.target.value)} className="input">
                 <option value="">সব বিষয়</option>
                 {SUBJECT_NAMES.map((s) => (
                   <option key={s} value={s}>{s}</option>
@@ -368,23 +363,19 @@ export default function Hall() {
               </select>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <p className="mb-1 text-[11px] font-bold text-slate-500 dark:text-violet-200/60">প্রশ্ন (পুলে {pool.length})</p>
+                  <p className="eyebrow mb-1.5">প্রশ্ন <span className="num">(পুলে {pool.length})</span></p>
                   <input
                     type="number"
                     min={1}
                     max={pool.length}
                     value={count}
                     onChange={(e) => setCount(Math.max(1, Math.min(pool.length || 1, Number(e.target.value) || 1)))}
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-400"
+                    className="input"
                   />
                 </div>
                 <div>
-                  <p className="mb-1 text-[11px] font-bold text-slate-500 dark:text-violet-200/60">সময়</p>
-                  <select
-                    value={durationMin}
-                    onChange={(e) => setDurationMin(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-400"
-                  >
+                  <p className="eyebrow mb-1.5">সময়</p>
+                  <select value={durationMin} onChange={(e) => setDurationMin(Number(e.target.value))} className="input">
                     {DURATIONS.map((d) => (
                       <option key={d} value={d}>{d} মিনিট</option>
                     ))}
@@ -394,91 +385,89 @@ export default function Hall() {
               <Btn className="w-full" onClick={createRoom} disabled={pool.length === 0}>
                 <Play className="h-4 w-4" /> রুম খোলো
               </Btn>
-            </div>
+            </section>
 
-            <form onSubmit={joinRoom} className="glass rounded-3xl p-5 flex flex-col justify-between gap-4">
-              <p className="flex items-center gap-2 font-black text-slate-900 dark:text-white">
-                <Users className="h-5 w-5 text-violet-500" /> বন্ধুর রুমে ঢোকো
+            <form onSubmit={joinRoom} className="card flex flex-col justify-between gap-4 p-5">
+              <p className="flex items-center gap-2 text-[15px] font-extrabold">
+                <Users className="h-4 w-4 text-[color:var(--accent)]" /> বন্ধুর রুমে ঢোকো
               </p>
               <input
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value)}
                 placeholder="যেমন: HSC-4821"
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm font-bold uppercase tracking-widest outline-none focus:ring-2 focus:ring-violet-400"
+                className="input num font-extrabold uppercase tracking-[0.2em]"
               />
-              <Btn className="w-full" type="submit" disabled={!codeInput.trim()}>
-                ঢুকে পড়ো
+              <Btn type="submit" className="w-full" disabled={!codeInput.trim()}>
+                <DoorOpen className="h-4 w-4" /> ঢুকে পড়ো
               </Btn>
             </form>
           </div>
 
           {state.locker.examHistory.length > 0 && (
-            <div className="glass rounded-3xl p-5">
-              <h2 className="mb-3 text-sm font-black text-slate-900 dark:text-white">আগের লাইভ পরীক্ষা</h2>
+            <section className="card p-5">
+              <h2 className="mb-3 text-[15px] font-extrabold">আগের লাইভ পরীক্ষা</h2>
               <div className="space-y-2">
                 {state.locker.examHistory.slice(0, 6).map((h) => (
-                  <div key={h.roomCode} className="rounded-2xl border border-slate-200 dark:border-white/10 px-4 py-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-black text-violet-600 dark:text-violet-300">{h.roomCode}</p>
-                      <Pill tone="slate">{h.date}</Pill>
+                  <div key={h.roomCode} className="row-item flex items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="num text-sm font-extrabold text-[color:var(--accent-strong)]">{h.roomCode}</p>
+                      <p className="mt-0.5 truncate text-[11px] text-[color:var(--muted)]">
+                        {h.subject || 'সব বিষয়'} · {(h.leaderboard || [])[0]?.name} প্রথম ({(h.leaderboard || [])[0]?.score} স্কোর)
+                      </p>
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-400 dark:text-violet-200/50">
-                      {h.subject || 'সব বিষয়'} · {(h.leaderboard || [])[0]?.name} প্রথম ({(h.leaderboard || [])[0]?.score} স্কোর)
-                    </p>
+                    <Pill tone="slate">{h.date}</Pill>
                   </div>
                 ))}
               </div>
-            </div>
+            </section>
           )}
         </>
       )}
 
       {/* LOBBY */}
       {phase === 'lobby' && (
-        <div className="glass rounded-3xl p-6 text-center">
-          <Pill tone="green" className="mb-3">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse live-dot" />
-            {db ? 'রিয়েলটাইম সংযুক্ত' : 'লোকাল প্র্যাকটিস মোড'}
-          </Pill>
-          <p className="text-lg font-black text-slate-900 dark:text-white">
-            {isHost ? 'রুম প্রস্তুত!' : 'Host শুরু করার অপেক্ষায়…'}
+        <section className="card p-6 text-center">
+          <div className="mb-4 flex justify-center">
+            <Pill tone={db ? 'green' : 'slate'}>
+              <span className={`h-1.5 w-1.5 rounded-full ${db ? 'bg-[color:var(--ok)] live-dot' : 'bg-[color:var(--muted)]'}`} />
+              {db ? 'রিয়েলটাইম সংযুক্ত' : 'লোকাল প্র্যাকটিস মোড'}
+            </Pill>
+          </div>
+          <p className="text-lg font-extrabold">{isHost ? 'রুম প্রস্তুত!' : 'Host শুরু করার অপেক্ষায়…'}</p>
+          <p className="mt-1 text-xs text-[color:var(--muted)]">
+            কোড <b className="num text-[color:var(--accent-strong)]">{room}</b> পাঠাও — একই কোড দিলেই সবাই ঢুকবে।
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-violet-200/60">
-            কোড <b className="text-violet-600 dark:text-violet-300">{room}</b> পাঠাও — একই কোড দিলেই সবাই ঢুকবে।
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {participants.length === 0 && <Empty>কেউ নেই…</Empty>}
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {participants.length === 0 && <p className="text-xs text-[color:var(--muted)]">কেউ নেই…</p>}
             {participants.map((p) => (
-              <Pill key={p.id} tone={p.isHost ? 'amber' : 'violet'}>
+              <Pill key={p.id} tone={p.isHost ? 'amber' : 'accent'}>
                 {p.name}{p.isHost ? ' 👑' : ''}{p.id === myIdRef.current ? ' (তুমি)' : ''}
               </Pill>
             ))}
           </div>
           {isHost && (
-            <Btn className="mt-5" onClick={startExam} disabled={pool.length === 0}>
+            <Btn className="mt-6" onClick={startExam} disabled={pool.length === 0}>
               <Play className="h-4 w-4" /> পরীক্ষা শুরু ({count} প্রশ্ন · {durationMin} মিনিট)
             </Btn>
           )}
-        </div>
+        </section>
       )}
 
       {/* EXAM */}
       {phase === 'exam' && q && (
         <div className="space-y-4">
-          <div className="glass rounded-3xl p-4 flex items-center justify-between gap-3">
+          <div className="card flex items-center justify-between gap-3 px-4 py-3">
             <Pill tone={warnings > 0 ? 'rose' : 'slate'}>
-              <ShieldAlert className="h-3.5 w-3.5" /> {warnings} বার ট্যাব
+              <ShieldAlert className="h-3 w-3" /> {warnings} বার ট্যাব
             </Pill>
-            <p className={`text-lg font-black tabular-nums ${left <= 30 ? 'text-rose-500 animate-pulse' : 'text-violet-600 dark:text-violet-300'}`}>
+            <p className="num text-lg font-extrabold" style={{ color: left <= 30 ? 'var(--bad)' : 'var(--accent-strong)' }}>
               ⏱ {mm}:{ss}
             </p>
-            <Btn tone="soft" onClick={submitExam}>জমা দাও</Btn>
+            <Btn tone="soft" size="sm" onClick={submitExam}>জমা দাও</Btn>
           </div>
-          <div className="glass rounded-3xl p-5 sm:p-7">
-            <p className="text-xs font-bold text-slate-400 dark:text-violet-200/50">
-              প্রশ্ন {idx + 1}/{questions.length}
-            </p>
-            <p className="mt-2 text-lg font-bold leading-relaxed text-slate-900 dark:text-white">{q.q}</p>
+          <div className="card p-5 sm:p-7">
+            <p className="num text-xs font-bold text-[color:var(--muted)]">প্রশ্ন {idx + 1}/{questions.length}</p>
+            <p className="mt-2 text-[17px] font-bold leading-relaxed">{q.q}</p>
             <div className="mt-5 space-y-2.5">
               {q.options.map((opt, i) => {
                 const on = picks[q.id] === i
@@ -486,23 +475,21 @@ export default function Hall() {
                   <button
                     key={i}
                     onClick={() => setPicks((p) => ({ ...p, [q.id]: i }))}
-                    className={`flex w-full items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left transition ${
-                      on
-                        ? 'border-violet-500 bg-violet-50 dark:bg-violet-400/10'
-                        : 'border-slate-200 hover:border-violet-300 dark:border-white/10 dark:hover:border-violet-400/40'
+                    className={`flex w-full items-center gap-3 rounded-xl border-2 px-4 py-3 text-left transition ${
+                      on ? 'border-[color:var(--accent)] bg-[color:var(--accent-soft)]' : 'border-[color:var(--border)] hover:border-[color:var(--border-strong)]'
                     }`}
                   >
-                    <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-black ${on ? 'grad-brand text-white' : 'bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-violet-100/60'}`}>
+                    <span className={`num grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-extrabold ${on ? 'bg-[color:var(--accent)] text-white' : 'border border-[color:var(--border)] text-[color:var(--muted)]'}`}>
                       {LETTERS[i]}
                     </span>
-                    <span className={`text-sm font-semibold ${on ? 'text-violet-700 dark:text-violet-200' : 'text-slate-700 dark:text-violet-100'}`}>{opt}</span>
+                    <span className={`text-sm font-semibold ${on ? 'text-[color:var(--accent-strong)]' : 'text-[color:var(--text-2)]'}`}>{opt}</span>
                   </button>
                 )
               })}
             </div>
             <div className="mt-6 flex justify-between gap-3">
-              <Btn tone="ghost" onClick={() => setIdx(Math.max(0, idx - 1))} disabled={idx === 0}>আগের</Btn>
-              <Btn onClick={() => setIdx(Math.min(questions.length - 1, idx + 1))} disabled={idx === questions.length - 1}>পরের</Btn>
+              <Btn tone="ghost" size="sm" onClick={() => setIdx(Math.max(0, idx - 1))} disabled={idx === 0}>আগের</Btn>
+              <Btn size="sm" onClick={() => setIdx(Math.min(questions.length - 1, idx + 1))} disabled={idx === questions.length - 1}>পরের</Btn>
             </div>
           </div>
         </div>
@@ -510,36 +497,31 @@ export default function Hall() {
 
       {/* RESULT */}
       {phase === 'result' && (
-        <div className="glass rounded-3xl p-5 sm:p-6">
-          <p className="flex items-center gap-2 text-lg font-black text-slate-900 dark:text-white">
-            <Trophy className="h-5 w-5 text-amber-500" /> ফলাফল
+        <section className="card p-5">
+          <p className="flex items-center gap-2 text-[15px] font-extrabold">
+            <Trophy className="h-4 w-4 text-[color:var(--warn)]" /> ফলাফল
           </p>
-          {awaiting && <Empty>Host গ্রেড করছে… একটু অপেক্ষা করো।</Empty>}
-          {!awaiting && board.length === 0 && <Empty>কারো ফল আসেনি।</Empty>}
+          {awaiting && <Empty title="Host গ্রেড করছে…" hint="একটু অপেক্ষা করো — বোর্ড প্রকাশ হলেই এখানে দেখা যাবে।" />}
+          {!awaiting && board.length === 0 && <Empty title="কারো ফল আসেনি।" />}
           <div className="mt-3 space-y-2">
             {board.map((r, i) => (
               <div
                 key={r.id}
-                className={`flex items-center gap-3 rounded-2xl border px-4 py-2.5 ${
+                className="row-item flex items-center gap-3 px-4 py-2.5"
+                style={
                   i === 0
-                    ? 'border-amber-300 bg-amber-50/70 dark:border-amber-400/30 dark:bg-amber-400/10'
+                    ? { borderColor: 'color-mix(in srgb, var(--warn) 40%, var(--border))', background: 'var(--warn-soft)' }
                     : r.id === myIdRef.current
-                      ? 'border-violet-300 bg-violet-50/70 dark:border-violet-400/30 dark:bg-violet-400/10'
-                      : 'border-slate-200 dark:border-white/10'
-                }`}
+                      ? { borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border))', background: 'var(--accent-soft)' }
+                      : {}
+                }
               >
-                <span className="w-6 text-center text-sm font-black text-slate-400">{['🥇', '🥈', '🥉'][i] || i + 1}</span>
+                <span className="w-6 text-center text-sm font-extrabold">{['🥇', '🥈', '🥉'][i] || <span className="num text-[color:var(--muted)]">{i + 1}</span>}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-slate-800 dark:text-violet-100">
-                    {r.name}{r.id === myIdRef.current ? ' (তুমি)' : ''}
-                  </p>
-                  <p className="text-[11px] text-slate-400 dark:text-violet-200/50">
-                    {Math.round(r.timeSec)} সে · ⚠️ {r.tabWarnings} বার ট্যাব
-                  </p>
+                  <p className="truncate text-sm font-bold">{r.name}{r.id === myIdRef.current ? ' (তুমি)' : ''}</p>
+                  <p className="num text-[11px] text-[color:var(--muted)]">{Math.round(r.timeSec)} সে · ⚠️ {r.tabWarnings} বার ট্যাব</p>
                 </div>
-                <span className="text-lg font-black text-violet-600 dark:text-violet-300">
-                  {r.score}/{r.total}
-                </span>
+                <span className="num text-lg font-extrabold text-[color:var(--accent-strong)]">{r.score}/{r.total}</span>
               </div>
             ))}
           </div>
@@ -548,7 +530,7 @@ export default function Hall() {
               <Play className="h-4 w-4" /> নতুন রাউন্ড শুরু
             </Btn>
           )}
-        </div>
+        </section>
       )}
     </div>
   )

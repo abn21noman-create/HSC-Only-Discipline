@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Coffee, Pause, Play, Square } from 'lucide-react'
+import { Coffee, Hourglass, Pause, Play, Square } from 'lucide-react'
 import { SUBJECT_NAMES } from '../data/curriculum'
 import { useApp } from '../core/store'
-import { Btn, Empty, Metric, Pill } from '../ui/kit'
+import { Btn, Empty, Pill, Stat } from '../ui/kit'
 
 const MODES = [
   { value: 25, label: 'পোমোডোরো ২৫', kind: 'focus' },
@@ -68,50 +68,50 @@ export default function Focus() {
   }, [state.focus])
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-black text-slate-900 dark:text-white">ফোকাস টাইমার</h1>
-        <p className="text-xs text-slate-500 dark:text-violet-200/60">নো ফোন, শুধু পড়া — সম্পূর্ণ সেশন শেষ হলে স্ট্রিকে যোগ হবে।</p>
+        <p className="eyebrow">ডিপ ওয়ার্ক</p>
+        <h1 className="mt-0.5 text-[22px] font-extrabold leading-tight">ফোকাস টাইমার</h1>
+        <p className="mt-1 text-[13px] text-[color:var(--muted)]">নো ফোন, শুধু পড়া — সম্পূর্ণ সেশন শেষ হলে স্ট্রিকে যোগ হবে।</p>
       </div>
 
-      <div className="glass rounded-3xl p-6 sm:p-10 text-center">
-        <div className="flex flex-wrap justify-center gap-2 mb-6">
+      <section className="card p-6 text-center sm:p-10">
+        <div className="mb-8 flex flex-wrap justify-center gap-2">
           {MODES.map((m) => (
             <button
               key={m.value}
               onClick={() => setMinutes(m.value)}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                minutes === m.value
-                  ? 'grad-brand text-white shadow'
-                  : 'bg-slate-200/70 dark:bg-white/5 text-slate-600 dark:text-violet-100/60'
-              }`}
+              disabled={running}
+              className={`seg-btn ${minutes === m.value ? 'seg-btn-on' : ''}`}
             >
-              {m.kind === 'break' ? <Coffee className="inline h-3.5 w-3.5 mr-1" /> : null}
+              {m.kind === 'break' ? <Coffee className="mr-1 inline h-3 w-3" /> : null}
               {m.label}
             </button>
           ))}
         </div>
 
-        <p className={`text-7xl sm:text-8xl font-black tabular-nums tracking-tight ${left === 0 ? 'text-emerald-500' : 'text-slate-900 dark:text-white'}`}>
+        <p className={`num text-[72px] font-extrabold leading-none tracking-tight sm:text-[96px] ${left === 0 ? 'text-[color:var(--ok)]' : ''}`}>
           {mm}:{ss}
         </p>
-        <p className="mt-2 text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-violet-200/50">
-          {left === 0 ? 'সেশন শেষ! 🎉' : running ? 'ফোকাস চলছে…' : 'প্রস্তুত?'}
+        <p className="eyebrow mt-3">
+          {left === 0 ? 'সেশন শেষ 🎉' : running ? 'ফোকাস চলছে…' : 'প্রস্তুত?'}
         </p>
 
-        <select
-          value={subject}
-          onChange={(e) => setSubject(e.target.value)}
-          disabled={running}
-          className="mt-5 rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-400 disabled:opacity-50"
-        >
-          <option value="">কোন বিষয়? (ঐচ্ছিক)</option>
-          {SUBJECT_NAMES.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
+        <div className="mx-auto mt-6 max-w-xs">
+          <select
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            disabled={running}
+            className="input"
+          >
+            <option value="">কোন বিষয়? (ঐচ্ছিক)</option>
+            {SUBJECT_NAMES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
 
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-7 flex justify-center gap-3">
           {!running && left > 0 && (
             <Btn onClick={() => { doneRef.current = false; setRunning(true) }}>
               <Play className="h-4 w-4" /> শুরু
@@ -128,31 +128,33 @@ export default function Focus() {
             </Btn>
           )}
         </div>
-        <p className="mt-4 text-[11px] text-slate-400 dark:text-violet-200/40">
+        <p className="mt-5 text-[11px] text-[color:var(--muted)]">
           ট্যাব সুইচ করলে টাইমার থেমে যায় না, কিন্তু শৃঙ্খলা নিজের হাতে।
         </p>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="মোট ফোকাস" value={`${stats.total}`} note="মিনিট" />
+        <Stat label="সেশন" value={`${stats.sessions}`} note="সম্পন্ন হয়েছে" />
+        <Stat label="গড় সেশন" value={`${stats.sessions ? Math.round(stats.total / stats.sessions) : 0}`} note="মিনিট" />
+        <Stat label="দীর্ঘতম" value={`${stats.top[0]?.[1] ?? 0}`} note={stats.top[0]?.[0] ?? '—'} />
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <Metric label="মোট ফোকাস" value={`${stats.total} মি`} note={`${stats.sessions}টা সেশন`} accent="violet" />
-        <Metric label="গড় সেশন" value={`${stats.sessions ? Math.round(stats.total / stats.sessions) : 0} মি`} accent="fuchsia" />
-      </div>
-
-      <div className="glass rounded-3xl p-5">
-        <h2 className="mb-3 text-sm font-black text-slate-900 dark:text-white">বিষয়ভিত্তিক ফোকাস</h2>
+      <section className="card p-5">
+        <h2 className="mb-3 text-[15px] font-extrabold">বিষয়ভিত্তিক ফোকাস</h2>
         {stats.top.length === 0 ? (
-          <Empty>এখনো কোনো সেশন শেষ হয়নি — উপরে টাইমার চালু করো।</Empty>
+          <Empty icon={Hourglass} title="এখনো কোনো সেশন শেষ হয়নি" hint="উপরে টাইমার চালু করো — ২৫ মিনিটেই প্রথম সেশন।" />
         ) : (
           <div className="space-y-2">
             {stats.top.map(([sub, min]) => (
-              <div key={sub} className="flex items-center justify-between gap-3">
-                <Pill tone="violet" className="max-w-[60%] truncate">{sub}</Pill>
-                <span className="text-sm font-black text-slate-700 dark:text-violet-100">{min} মিনিট</span>
+              <div key={sub} className="row-item flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <Pill tone="accent" className="max-w-[60%] truncate">{sub}</Pill>
+                <span className="num text-sm font-extrabold">{min} মিনিট</span>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   )
 }

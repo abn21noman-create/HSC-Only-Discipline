@@ -72,34 +72,34 @@ export default function Auth({ open, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center p-4 bg-slate-900/50 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 backdrop-blur-[2px] p-4" onClick={onClose}>
       <div
-        className="glass rounded-3xl w-full max-w-sm p-6 rise"
+        className="card w-full max-w-sm p-6 rise"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-black text-slate-900 dark:text-white">
+        <div className="mb-5 flex items-center justify-between">
+          <h2 className="text-[16px] font-extrabold">
             {me ? 'তোমার অ্যাকাউন্ট' : mode === 'up' ? 'নতুন অ্যাকাউন্ট' : 'লগইন'}
           </h2>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10" aria-label="বন্ধ">
-            <X className="h-5 w-5" />
+          <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg text-[color:var(--muted)] hover:bg-[color:var(--surface-2)]" aria-label="বন্ধ">
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         {me ? (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-full grad-brand text-white grid place-items-center font-black">
+              <div className="grid h-11 w-11 place-items-center rounded-full bg-[color:var(--accent)] text-white text-sm font-extrabold">
                 {(me.user_metadata?.full_name || me.email || 'S')[0].toUpperCase()}
               </div>
               <div className="min-w-0">
-                <p className="font-bold text-slate-900 dark:text-white truncate">
+                <p className="truncate text-sm font-extrabold">
                   {me.user_metadata?.full_name || 'HSC 2028 শিক্ষার্থী'}
                 </p>
-                <p className="text-xs text-slate-500 dark:text-violet-200/60 truncate">{me.email}</p>
+                <p className="truncate text-xs text-[color:var(--muted)]">{me.email}</p>
               </div>
             </div>
-            <p className="text-xs text-slate-500 dark:text-violet-200/60">
+            <p className="text-xs leading-relaxed text-[color:var(--muted)]">
               তোমার সব ডাটা এই অ্যাকাউন্টে সেভ থাকে — যেকোনো ডিভাইস থেকে লগইন করলেই ফিরে পাবে।
             </p>
             <Btn tone="danger" className="w-full" onClick={logout}>
@@ -113,7 +113,7 @@ export default function Auth({ open, onClose }) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="তোমার নাম"
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-400"
+                className="input"
               />
             )}
             <input
@@ -122,7 +122,7 @@ export default function Auth({ open, onClose }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="ইমেইল"
-              className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-400"
+              className="input"
             />
             {mode !== 'reset' && (
               <input
@@ -131,15 +131,15 @@ export default function Auth({ open, onClose }) {
                 value={pass}
                 onChange={(e) => setPass(e.target.value)}
                 placeholder="পাসওয়ার্ড"
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-violet-400"
+                className="input"
               />
             )}
-            {err && <p className="text-xs font-semibold text-rose-500">{err}</p>}
-            {ok && <p className="text-xs font-semibold text-emerald-500">{ok}</p>}
+            {err && <p className="text-xs font-bold text-[color:var(--bad)]">{err}</p>}
+            {ok && <p className="text-xs font-bold text-[color:var(--ok)]">{ok}</p>}
             <Btn className="w-full" disabled={busy}>
               {busy ? 'অপেক্ষা করো…' : mode === 'up' ? 'অ্যাকাউন্ট খোলো' : mode === 'reset' ? 'রিসেট মেইল পাঠাও' : 'লগইন'}
             </Btn>
-            <div className="flex justify-between text-xs font-semibold text-violet-600 dark:text-violet-300">
+            <div className="flex justify-between text-xs font-bold text-[color:var(--accent-strong)]">
               <button type="button" onClick={() => setMode(mode === 'up' ? 'in' : 'up')}>
                 {mode === 'up' ? 'অ্যাকাউন্ট আছে? লগইন' : 'নতুন? অ্যাকাউন্ট খোলো'}
               </button>

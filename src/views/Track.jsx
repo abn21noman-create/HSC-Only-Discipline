@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { SUBJECTS, TOTAL_CHAPTERS } from '../data/curriculum'
 import { useApp } from '../core/store'
-import { Bar, Empty, Seg } from '../ui/kit'
+import { Bar, PageHeader, Seg } from '../ui/kit'
 
 const STATUSES = [
   { value: 'not_started', label: 'শুরু হয়নি' },
@@ -11,9 +11,9 @@ const STATUSES = [
   { value: 'revision', label: 'রিভিশন 🔁' },
 ]
 const TONE = {
-  in_progress: 'bg-amber-400',
-  completed: 'bg-emerald-500',
-  revision: 'bg-fuchsia-500',
+  in_progress: 'var(--warn)',
+  completed: 'var(--ok)',
+  revision: 'var(--accent)',
 }
 
 export default function Track() {
@@ -33,72 +33,61 @@ export default function Track() {
     return { perSubject, totalDone }
   }, [state.track])
 
-  return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-black text-slate-900 dark:text-white">সিলেবাস ট্র্যাকার</h1>
-        <p className="text-xs text-slate-500 dark:text-violet-200/60">
-          ৯ বিষয় · ৭০ অধ্যায় — {stats.totalDone}টা শেষ, {Math.round((stats.totalDone / TOTAL_CHAPTERS) * 100)}% সম্পন্ন
-        </p>
-      </div>
+  const totalPct = Math.round((stats.totalDone / TOTAL_CHAPTERS) * 100)
 
-      <div className="glass rounded-3xl p-5">
-        <div className="mb-2 flex justify-between text-sm font-bold text-slate-700 dark:text-violet-100">
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="সিলেবাস"
+        title="সিলেবাস ট্র্যাকার"
+        sub={`${SUBJECTS.length} বিষয় · ${TOTAL_CHAPTERS} অধ্যায় — ${stats.totalDone}টা শেষ`}
+        right={<span className="num text-2xl font-extrabold text-[color:var(--accent-strong)]">{totalPct}%</span>}
+      />
+
+      <section className="card p-5">
+        <div className="mb-2 flex justify-between text-xs font-bold text-[color:var(--text-2)]">
           <span>মোট অগ্রগতি</span>
-          <span>{Math.round((stats.totalDone / TOTAL_CHAPTERS) * 100)}%</span>
+          <span className="num">{stats.totalDone}/{TOTAL_CHAPTERS} অধ্যায়</span>
         </div>
-        <Bar pct={(stats.totalDone / TOTAL_CHAPTERS) * 100} tone="grad-brand" />
-      </div>
+        <Bar pct={totalPct} />
+      </section>
 
       <div className="space-y-3">
         {stats.perSubject.map((s) => {
           const open = openId === s.id
           return (
-            <div key={s.id} className="glass rounded-3xl overflow-hidden">
-              <button
-                onClick={() => setOpenId(open ? null : s.id)}
-                className="flex w-full items-center gap-3 p-4 sm:p-5 text-left"
-              >
+            <div key={s.id} className="card overflow-hidden">
+              <button onClick={() => setOpenId(open ? null : s.id)} className="flex w-full items-center gap-3 p-4 text-left">
                 {open ? (
-                  <ChevronDown className="h-5 w-5 shrink-0 text-violet-500" />
+                  <ChevronDown className="h-4 w-4 shrink-0 text-[color:var(--accent)]" />
                 ) : (
-                  <ChevronRight className="h-5 w-5 shrink-0 text-violet-500" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-[color:var(--muted)]" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-black text-slate-900 dark:text-white">{s.name}</p>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-violet-200/60">
-                    {s.done}/{s.chapters.length} শেষ
-                    {s.live > 0 && ` · ${s.live}টা চলছে`}
+                  <p className="truncate text-sm font-extrabold">{s.name}</p>
+                  <p className="num mt-0.5 text-xs text-[color:var(--muted)]">
+                    {s.done}/{s.chapters.length} শেষ{s.live > 0 ? ` · ${s.live}টা চলছে` : ''}
                   </p>
                 </div>
-                <span className="text-sm font-black text-violet-600 dark:text-violet-300">{s.pct}%</span>
+                <span className="num text-sm font-extrabold text-[color:var(--text-2)]">{s.pct}%</span>
               </button>
               {open && (
-                <div className="px-4 pb-4 sm:px-5 sm:pb-5 space-y-2">
-                  <div className="mb-3">
-                    <Bar pct={s.pct} tone="grad-brand" />
+                <div className="px-4 pb-4">
+                  <div className="mb-3"><Bar pct={s.pct} tone="var(--accent)" /></div>
+                  <div className="space-y-2">
+                    {s.chapters.map((c) => {
+                      const st = state.track[c.id] || 'not_started'
+                      return (
+                        <div key={c.id} className="row-item flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+                          <p className="min-w-0 text-sm font-bold text-[color:var(--text-2)]">
+                            <span className="num mr-1.5 text-[color:var(--muted)]">{c.no}.</span>
+                            {c.title}
+                          </p>
+                          <Seg size="sm" value={st} onChange={(v) => commands.setTrack(c.id, v)} options={STATUSES} />
+                        </div>
+                      )
+                    })}
                   </div>
-                  {s.chapters.length === 0 && <Empty>এই বইয়ের অধ্যায় শীঘ্রই আসছে।</Empty>}
-                  {s.chapters.map((c) => {
-                    const st = state.track[c.id] || 'not_started'
-                    return (
-                      <div
-                        key={c.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 dark:border-white/10 px-3.5 py-2.5"
-                      >
-                        <p className="text-sm font-bold text-slate-800 dark:text-violet-100 min-w-0">
-                          <span className="text-slate-400 dark:text-violet-200/40 mr-1.5">{c.no}.</span>
-                          {c.title}
-                        </p>
-                        <Seg
-                          size="sm"
-                          value={st}
-                          onChange={(v) => commands.setTrack(c.id, v)}
-                          options={STATUSES}
-                        />
-                      </div>
-                    )
-                  })}
                 </div>
               )}
             </div>
