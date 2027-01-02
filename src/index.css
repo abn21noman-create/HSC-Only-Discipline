@@ -376,7 +376,7 @@ select {
 
 /* gradient number for the primary stat — the one allowed flourish */
 .grad-num {
-  background-image: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #ec4899));
+  background-image: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #38bdf8));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
