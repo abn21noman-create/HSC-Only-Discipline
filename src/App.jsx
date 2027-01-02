@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   LayoutGrid,
   Calendar,
@@ -15,6 +15,7 @@ import {
   Moon,
   Globe,
   CloudOff,
+  MoreHorizontal,
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { useStore, useCommands } from './store/store'
@@ -24,11 +25,21 @@ import Dashboard from './features/dashboard/Dashboard'
 import Routine from './features/routine/Routine'
 import Tasks from './features/tasks/Tasks'
 import Syllabus from './features/syllabus/Syllabus'
-import QuestionBank from './features/questions/QuestionBank'
-import FocusTimer from './features/focus/FocusTimer'
 import Commitment from './features/commitment/Commitment'
 import Leaderboard from './features/leaderboard/Leaderboard'
-import ExamRoom from './features/exam/ExamRoom'
+
+// Heavy views load on demand (smaller first paint) but stay mounted after load
+const ExamRoom = lazy(() => import('./features/exam/ExamRoom'))
+const QuestionBank = lazy(() => import('./features/questions/QuestionBank'))
+const FocusTimer = lazy(() => import('./features/focus/FocusTimer'))
+
+// Bottom tab bar (mobile): the four most-used destinations + the "more" drawer
+const BOTTOM_ITEMS = [
+  { id: 'dashboard', icon: LayoutGrid, label: 'হোম' },
+  { id: 'tasks', icon: Calendar, label: 'পড়া' },
+  { id: 'focus', icon: Timer, label: 'ফোকাস' },
+  { id: 'live', icon: Radio, label: 'লাইভ', live: true },
+]
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ড্যাশবোর্ড', en: 'Dashboard', icon: LayoutGrid },
@@ -230,7 +241,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto pb-28 lg:pb-8">
           {/* Guest-mode warning: local-only data can be lost — sign in to protect it */}
           {!user && isSupabaseConfigured && (
             <div className="page-enter mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border border-amber-300/70 dark:border-amber-400/30 bg-amber-50 dark:bg-amber-400/10 p-4">
@@ -283,18 +294,58 @@ export default function App() {
           )}
 
           {/* Persistent views (stay mounted so running exams/timers survive navigation) */}
-          <div className="page-enter" style={activeTab === 'live' ? undefined : { display: 'none' }}>
-            <ExamRoom />
-          </div>
-          <div className="page-enter" style={activeTab === 'questions' ? undefined : { display: 'none' }}>
-            <QuestionBank />
-          </div>
-          <div className="page-enter" style={activeTab === 'focus' ? undefined : { display: 'none' }}>
-            <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-              <FocusTimer />
+          <Suspense
+            fallback={
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-sm text-slate-400">
+                লোড হচ্ছে…
+              </div>
+            }
+          >
+            <div className="page-enter" style={activeTab === 'live' ? undefined : { display: 'none' }}>
+              <ExamRoom />
             </div>
-          </div>
+            <div className="page-enter" style={activeTab === 'questions' ? undefined : { display: 'none' }}>
+              <QuestionBank />
+            </div>
+            <div className="page-enter" style={activeTab === 'focus' ? undefined : { display: 'none' }}>
+              <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+                <FocusTimer />
+              </div>
+            </div>
+          </Suspense>
         </main>
+
+        {/* Mobile bottom tab bar — native-app feel */}
+        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]">
+          <div className="grid grid-cols-5 max-w-6xl mx-auto">
+            {BOTTOM_ITEMS.map((item) => {
+              const Icon = item.icon
+              const active = activeTab === item.id
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => switchTab(item.id)}
+                  className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold transition ${
+                    active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                  {item.label}
+                  {item.live && (
+                    <span className="absolute top-2 right-1/2 translate-x-4 h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  )}
+                </button>
+              )
+            })}
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              className="flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400"
+            >
+              <MoreHorizontal className="h-5 w-5" />
+              আরও
+            </button>
+          </div>
+        </nav>
       </div>
 
       <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} user={user} />
