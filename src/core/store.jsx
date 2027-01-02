@@ -274,7 +274,9 @@ export function AppProvider({ children }) {
           })
         )
         if (!alive) return
-        patch.study = [...syncedLocal, ...merged]
+        // keep the synced copies (cloud ids); drop the temp-id originals
+        const localIds = new Set(localOnly.map((t) => t.id))
+        patch.study = [...syncedLocal, ...merged.filter((t) => !localIds.has(t.id))]
       }
 
       // syllabus
