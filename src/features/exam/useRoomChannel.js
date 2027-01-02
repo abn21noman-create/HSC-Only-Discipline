@@ -12,7 +12,8 @@ function sendNow(channel, event, payload) {
  *
  * - Emits the participant list via onPresence (or a single-participant list
  *   in local mode when Supabase is not configured).
- * - Forwards start_exam / submit_score broadcasts to onStartExam / onScore.
+ * - Forwards start_exam / submit_score / exam_result broadcasts to
+ *   onStartExam / onScore / onExamResult.
  * - On a new presence JOIN, asks getRebroadcast() for the currently running
  *   exam payload (host only) and re-sends it — late joiners can start too.
  *   Receivers dedupe by examId, so nobody's running exam resets.
@@ -20,14 +21,23 @@ function sendNow(channel, event, payload) {
  * Handlers are stored in a ref: they may change every render without
  * re-subscribing the channel.
  */
-export function useRoomChannel({ roomCode, myId, profile, getRebroadcast, onPresence, onStartExam, onScore }) {
+export function useRoomChannel({
+  roomCode,
+  myId,
+  profile,
+  getRebroadcast,
+  onPresence,
+  onStartExam,
+  onScore,
+  onExamResult,
+}) {
   const [, forceRender] = useState(0)
   const connectedRef = useRef(false)
   const channelRef = useRef(null)
   const profileRef = useRef(profile)
   profileRef.current = profile
   const cbRef = useRef({})
-  cbRef.current = { getRebroadcast, onPresence, onStartExam, onScore }
+  cbRef.current = { getRebroadcast, onPresence, onStartExam, onScore, onExamResult }
 
   useEffect(() => {
     if (!roomCode) return undefined
@@ -73,6 +83,13 @@ export function useRoomChannel({ roomCode, myId, profile, getRebroadcast, onPres
       .on('broadcast', { event: 'submit_score' }, ({ payload }) => {
         try {
           cbRef.current.onScore?.(payload)
+        } catch {
+          // ignore
+        }
+      })
+      .on('broadcast', { event: 'exam_result' }, ({ payload }) => {
+        try {
+          cbRef.current.onExamResult?.(payload)
         } catch {
           // ignore
         }
