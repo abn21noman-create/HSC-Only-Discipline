@@ -2,7 +2,7 @@
 // (জীববিজ্ঞান ১ম পত্র, অধ্যায় ১: কোষ ও এর গঠন — The Royal Scientific Publications).
 // Always available in the Question Bank & Live Exam Room, even before the
 // student adds any question of their own.
-export const BUILTIN_MCQS = [
+export const QUIZ_BANK = [
   {
     id: 'builtin-bio1-01',
     subject: 'জীববিজ্ঞান ১ম পত্র',
