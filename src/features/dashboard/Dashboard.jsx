@@ -5,12 +5,39 @@ import { disciplineScore } from '../../lib/score'
 import { useStore, useCommands } from '../../store/store'
 import { Card, StatCard, Chip } from '../../components/ui'
 
+function ProgressRing({ pct, size = 56 }) {
+  const r = (size - 8) / 2
+  const c = 2 * Math.PI * r
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90 shrink-0">
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="6" />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="#34d399"
+        strokeWidth="6"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - Math.min(100, Math.max(0, pct)) / 100)}
+        className="transition-all duration-500"
+      />
+    </svg>
+  )
+}
+
 export default function Dashboard({ onNavigate, lang = 'bn' }) {
   const { state } = useStore()
   const commands = useCommands()
   const [title, setTitle] = useState('')
 
-  const { tasks, commitment, streak, sessions } = state
+  const { tasks, commitment, streak, sessions, user } = state
+  // HSC final exam target (approx board start — adjust when the routine publishes)
+  const daysLeft = Math.max(0, Math.ceil((new Date('2028-06-18T00:00:00') - Date.now()) / 86400000))
+  const firstName = String(user?.user_metadata?.full_name || user?.email || 'শিক্ষার্থী').split(/[\s@]/)[0]
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'শুভ সকাল' : hour < 17 ? 'শুভ বিকাল' : hour < 20 ? 'শুভ সন্ধ্যা' : 'শুভ রাত্রি'
   const completedTasks = tasks.filter((t) => t.completed).length
   const taskPct = tasks.length ? Math.round((completedTasks / tasks.length) * 100) : 0
   const score = disciplineScore({
@@ -42,7 +69,7 @@ export default function Dashboard({ onNavigate, lang = 'bn' }) {
               HSC 2028 · Science
             </span>
             <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
-              {lang === 'bn' ? 'স্বাগতম, বিজ্ঞান বিভাগের শিক্ষার্থী' : 'Welcome, Science Student'}
+              {lang === 'bn' ? `${greeting}, ${firstName}!` : `Welcome, ${firstName}!`}
             </h2>
             <p className="mt-2.5 text-sm sm:text-base text-blue-100 max-w-xl">
               প্রতিদিনের শৃঙ্খলাই HSC 2028-এ সেরা ফলাফলের চাবিকাঠি।
@@ -65,9 +92,18 @@ export default function Dashboard({ onNavigate, lang = 'bn' }) {
           </div>
 
           <div className="shrink-0 rounded-2xl border border-white/20 bg-white/10 backdrop-blur px-7 py-5 text-center">
-            <p className="text-xs text-blue-100 mb-1">টার্গেট</p>
-            <p className="text-3xl font-extrabold tracking-tight">HSC 2028</p>
-            <p className="text-xs text-blue-100 mt-1">পূর্ণ সিলেবাস · ১৩০০ নম্বর</p>
+            <p className="text-xs text-blue-100 mb-1">HSC 2028 ফাইনালে বাকি</p>
+            <p className="text-4xl font-extrabold tracking-tight tabular-nums">{daysLeft} দিন</p>
+            <div className="mt-3 flex items-center justify-center gap-3">
+              <ProgressRing pct={taskPct} />
+              <p className="text-xs text-blue-100 text-left leading-tight">
+                আজকের পড়া
+                <br />
+                <strong className="text-white">
+                  {completedTasks}/{tasks.length} সম্পন্ন
+                </strong>
+              </p>
+            </div>
           </div>
         </div>
       </div>
