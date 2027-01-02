@@ -5,7 +5,12 @@ export function PageHeader({ eyebrow, title, sub, right }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+        {eyebrow && (
+          <p className="eyebrow flex items-center gap-1.5">
+            <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: 'var(--accent)' }} />
+            {eyebrow}
+          </p>
+        )}
         <h1 className="mt-0.5 text-[22px] font-extrabold leading-tight text-[color:var(--text)]">{title}</h1>
         {sub && <p className="mt-1 text-[13px] text-[color:var(--muted)]">{sub}</p>}
       </div>
