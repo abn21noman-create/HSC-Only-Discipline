@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { SUBJECTS, TOTAL_CHAPTERS } from '../data/curriculum'
+import { bn } from '../core/util'
 import { useApp } from '../core/store'
 import { Bar, PageHeader, Seg } from '../ui/kit'
 
@@ -40,14 +41,14 @@ export default function Track() {
       <PageHeader
         eyebrow="সিলেবাস"
         title="সিলেবাস ট্র্যাকার"
-        sub={`${SUBJECTS.length} বিষয় · ${TOTAL_CHAPTERS} অধ্যায় — ${stats.totalDone}টা শেষ`}
-        right={<span className="num text-2xl font-extrabold text-[color:var(--accent-strong)]">{totalPct}%</span>}
+        sub={`${bn(SUBJECTS.length)} বিষয় · ${bn(TOTAL_CHAPTERS)} অধ্যায় — ${bn(stats.totalDone)}টা শেষ`}
+        right={<span className="num text-2xl font-extrabold text-[color:var(--accent-strong)]">{bn(totalPct)}%</span>}
       />
 
       <section className="card p-5">
         <div className="mb-2 flex justify-between text-xs font-bold text-[color:var(--text-2)]">
           <span>মোট অগ্রগতি</span>
-          <span className="num">{stats.totalDone}/{TOTAL_CHAPTERS} অধ্যায়</span>
+          <span className="num">{bn(stats.totalDone)}/{bn(TOTAL_CHAPTERS)} অধ্যায়</span>
         </div>
         <Bar pct={totalPct} />
       </section>
@@ -66,10 +67,10 @@ export default function Track() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-extrabold">{s.name}</p>
                   <p className="num mt-0.5 text-xs text-[color:var(--muted)]">
-                    {s.done}/{s.chapters.length} শেষ{s.live > 0 ? ` · ${s.live}টা চলছে` : ''}
+                    {bn(s.done)}/{bn(s.chapters.length)} শেষ{s.live > 0 ? ` · ${bn(s.live)}টা চলছে` : ''}
                   </p>
                 </div>
-                <span className="num text-sm font-extrabold text-[color:var(--text-2)]">{s.pct}%</span>
+                <span className="num text-sm font-extrabold text-[color:var(--text-2)]">{bn(s.pct)}%</span>
               </button>
               {open && (
                 <div className="px-4 pb-4">
@@ -80,7 +81,7 @@ export default function Track() {
                       return (
                         <div key={c.id} className="row-item flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
                           <p className="min-w-0 text-sm font-bold text-[color:var(--text-2)]">
-                            <span className="num mr-1.5 text-[color:var(--muted)]">{c.no}.</span>
+                            <span className="num mr-1.5 text-[color:var(--muted)]">{bn(c.no)}.</span>
                             {c.title}
                           </p>
                           <Seg size="sm" value={st} onChange={(v) => commands.setTrack(c.id, v)} options={STATUSES} />

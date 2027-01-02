@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Check, ShieldCheck } from 'lucide-react'
 import { RULES } from '../data/curriculum'
-import { disciplineScore } from '../core/util'
+import { bn, disciplineScore } from '../core/util'
 import { useApp } from '../core/store'
 import { Btn, Pill, Stat } from '../ui/kit'
 
@@ -29,10 +29,10 @@ export default function Pledge() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="নিয়ম মানা" value={`${state.pledge.rules.length}/${RULES.length}`} note="আজ যেগুলো মেনেছো" />
+        <Stat label="নিয়ম মানা" value={`${bn(state.pledge.rules.length)}/${bn(RULES.length)}`} note="আজ যেগুলো মেনেছো" />
         <Stat label="শপথ" value={state.pledge.signed ? 'সই ✅' : 'বাকি'} tone={state.pledge.signed ? 'ok' : 'warn'} note={state.pledge.signed ? 'চালু আছে' : 'নিচে সাইন করো'} />
-        <Stat label="স্কোর অবদান" value={`${Math.round((state.pledge.rules.length / RULES.length) * 40 + (state.pledge.signed ? 20 : 0))}`} note="সর্বোচ্চ ৬০" tone="ok" />
-        <Stat label="সম্ভাব্য স্কোর" value={`${score}`} note="কাজ ১০০% হলে" />
+        <Stat label="স্কোর অবদান" value={`${bn(Math.round((state.pledge.rules.length / RULES.length) * 40 + (state.pledge.signed ? 20 : 0)))}`} note="সর্বোচ্চ ৬০" tone="ok" />
+        <Stat label="সম্ভাব্য স্কোর" value={`${bn(score)}`} note="কাজ ১০০% হলে" />
       </div>
 
       <section className="card p-5">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Coffee, Hourglass, Pause, Play, Square } from 'lucide-react'
 import { SUBJECT_NAMES } from '../data/curriculum'
+import { bn } from '../core/util'
 import { useApp } from '../core/store'
 import { Btn, Empty, Pill, Stat } from '../ui/kit'
 
@@ -91,7 +92,7 @@ export default function Focus() {
         </div>
 
         <p className={`num text-[72px] font-extrabold leading-none tracking-tight sm:text-[96px] ${left === 0 ? 'text-[color:var(--ok)]' : ''}`}>
-          {mm}:{ss}
+          {bn(mm)}:{bn(ss)}
         </p>
         <p className="eyebrow mt-3">
           {left === 0 ? 'সেশন শেষ 🎉' : running ? 'ফোকাস চলছে…' : 'প্রস্তুত?'}
@@ -134,10 +135,10 @@ export default function Focus() {
       </section>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="মোট ফোকাস" value={`${stats.total}`} note="মিনিট" />
-        <Stat label="সেশন" value={`${stats.sessions}`} note="সম্পন্ন হয়েছে" />
-        <Stat label="গড় সেশন" value={`${stats.sessions ? Math.round(stats.total / stats.sessions) : 0}`} note="মিনিট" />
-        <Stat label="দীর্ঘতম" value={`${stats.top[0]?.[1] ?? 0}`} note={stats.top[0]?.[0] ?? '—'} />
+        <Stat label="মোট ফোকাস" value={`${bn(stats.total)}`} note="মিনিট" />
+        <Stat label="সেশন" value={`${bn(stats.sessions)}`} note="সম্পন্ন হয়েছে" />
+        <Stat label="গড় সেশন" value={`${bn(stats.sessions ? Math.round(stats.total / stats.sessions) : 0)}`} note="মিনিট" />
+        <Stat label="দীর্ঘতম" value={`${bn(stats.top[0]?.[1] ?? 0)}`} note={stats.top[0]?.[0] ?? '—'} />
       </div>
 
       <section className="card p-5">
@@ -149,7 +150,7 @@ export default function Focus() {
             {stats.top.map(([sub, min]) => (
               <div key={sub} className="row-item flex items-center justify-between gap-3 px-3.5 py-2.5">
                 <Pill tone="accent" className="max-w-[60%] truncate">{sub}</Pill>
-                <span className="num text-sm font-extrabold">{min} মিনিট</span>
+                <span className="num text-sm font-extrabold">{bn(min)} মিনিট</span>
               </div>
             ))}
           </div>

@@ -4,7 +4,7 @@ import { QUIZ_BANK } from '../data/bank'
 import { SUBJECT_NAMES } from '../data/curriculum'
 import { cleanMcqs, grade, pickQuestions, stripKey } from '../core/quiz'
 import { db, cloudOn } from '../core/supabase'
-import { uid } from '../core/util'
+import { bn, uid } from '../core/util'
 import { useApp } from '../core/store'
 import { Btn, Empty, PageHeader, Pill } from '../ui/kit'
 
@@ -363,7 +363,7 @@ export default function Hall() {
               </select>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <p className="eyebrow mb-1.5">প্রশ্ন <span className="num">(পুলে {pool.length})</span></p>
+                  <p className="eyebrow mb-1.5">প্রশ্ন <span className="num">(পুলে {bn(pool.length)})</span></p>
                   <input
                     type="number"
                     min={1}
@@ -377,7 +377,7 @@ export default function Hall() {
                   <p className="eyebrow mb-1.5">সময়</p>
                   <select value={durationMin} onChange={(e) => setDurationMin(Number(e.target.value))} className="input">
                     {DURATIONS.map((d) => (
-                      <option key={d} value={d}>{d} মিনিট</option>
+                      <option key={d} value={d}>{bn(d)} মিনিট</option>
                     ))}
                   </select>
                 </div>
@@ -412,7 +412,7 @@ export default function Hall() {
                     <div className="min-w-0">
                       <p className="num text-sm font-extrabold text-[color:var(--accent-strong)]">{h.roomCode}</p>
                       <p className="mt-0.5 truncate text-[11px] text-[color:var(--muted)]">
-                        {h.subject || 'সব বিষয়'} · {(h.leaderboard || [])[0]?.name} প্রথম ({(h.leaderboard || [])[0]?.score} স্কোর)
+                        {h.subject || 'সব বিষয়'} · {(h.leaderboard || [])[0]?.name} প্রথম ({bn(Number((h.leaderboard || [])[0]?.score) || 0)} স্কোর)
                       </p>
                     </div>
                     <Pill tone="slate">{h.date}</Pill>
@@ -447,7 +447,7 @@ export default function Hall() {
           </div>
           {isHost && (
             <Btn className="mt-6" onClick={startExam} disabled={pool.length === 0}>
-              <Play className="h-4 w-4" /> পরীক্ষা শুরু ({count} প্রশ্ন · {durationMin} মিনিট)
+              <Play className="h-4 w-4" /> পরীক্ষা শুরু ({bn(count)} প্রশ্ন · {bn(durationMin)} মিনিট)
             </Btn>
           )}
         </section>
@@ -458,15 +458,15 @@ export default function Hall() {
         <div className="space-y-4">
           <div className="card flex items-center justify-between gap-3 px-4 py-3">
             <Pill tone={warnings > 0 ? 'rose' : 'slate'}>
-              <ShieldAlert className="h-3 w-3" /> {warnings} বার ট্যাব
+              <ShieldAlert className="h-3 w-3" /> {bn(warnings)} বার ট্যাব
             </Pill>
             <p className="num text-lg font-extrabold" style={{ color: left <= 30 ? 'var(--bad)' : 'var(--accent-strong)' }}>
-              ⏱ {mm}:{ss}
+              ⏱ {bn(mm)}:{bn(ss)}
             </p>
             <Btn tone="soft" size="sm" onClick={submitExam}>জমা দাও</Btn>
           </div>
           <div className="card p-5 sm:p-7">
-            <p className="num text-xs font-bold text-[color:var(--muted)]">প্রশ্ন {idx + 1}/{questions.length}</p>
+            <p className="num text-xs font-bold text-[color:var(--muted)]">প্রশ্ন {bn(idx + 1)}/{bn(questions.length)}</p>
             <p className="mt-2 text-[17px] font-bold leading-relaxed">{q.q}</p>
             <div className="mt-5 space-y-2.5">
               {q.options.map((opt, i) => {
@@ -516,12 +516,12 @@ export default function Hall() {
                       : {}
                 }
               >
-                <span className="w-6 text-center text-sm font-extrabold">{['🥇', '🥈', '🥉'][i] || <span className="num text-[color:var(--muted)]">{i + 1}</span>}</span>
+                <span className="w-6 text-center text-sm font-extrabold">{['🥇', '🥈', '🥉'][i] || <span className="num text-[color:var(--muted)]">{bn(i + 1)}</span>}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold">{r.name}{r.id === myIdRef.current ? ' (তুমি)' : ''}</p>
-                  <p className="num text-[11px] text-[color:var(--muted)]">{Math.round(r.timeSec)} সে · ⚠️ {r.tabWarnings} বার ট্যাব</p>
+                  <p className="num text-[11px] text-[color:var(--muted)]">{bn(Math.round(r.timeSec))} সে · ⚠️ {bn(r.tabWarnings)} বার ট্যাব</p>
                 </div>
-                <span className="num text-lg font-extrabold text-[color:var(--accent-strong)]">{r.score}/{r.total}</span>
+                <span className="num text-lg font-extrabold text-[color:var(--accent-strong)]">{bn(r.score)}/{bn(r.total)}</span>
               </div>
             ))}
           </div>

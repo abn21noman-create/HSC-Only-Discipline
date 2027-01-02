@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, ClipboardList, Play, Plus, RotateCcw, Trash2
 import { QUIZ_BANK } from '../data/bank'
 import { SUBJECT_NAMES } from '../data/curriculum'
 import { grade, isValidMcq, pickQuestions } from '../core/quiz'
-import { uid } from '../core/util'
+import { bn, uid } from '../core/util'
 import { useApp } from '../core/store'
 import { Bar, Btn, Empty, PageHeader, Pill, Seg, Stat } from '../ui/kit'
 
@@ -102,9 +102,9 @@ export default function Bank() {
       />
 
       <div className="grid grid-cols-3 gap-3">
-        <Stat label="প্রশ্ন পুল" value={`${pool.length}`} note="বিল্ট-ইন + নিজের" />
-        <Stat label="মক দিয়েছ" value={`${state.locker.mockRuns.length}`} note="সেভ করা রান" />
-        <Stat label="গড় স্কোর" value={analysis.avg === null ? '—' : `${analysis.avg}%`} tone={analysis.avg !== null && analysis.avg < 60 ? 'bad' : analysis.avg !== null && analysis.avg >= 80 ? 'ok' : undefined} />
+        <Stat label="প্রশ্ন পুল" value={`${bn(pool.length)}`} note="বিল্ট-ইন + নিজের" />
+        <Stat label="মক দিয়েছ" value={`${bn(state.locker.mockRuns.length)}`} note="সেভ করা রান" />
+        <Stat label="গড় স্কোর" value={analysis.avg === null ? '—' : `${bn(analysis.avg)}%`} tone={analysis.avg !== null && analysis.avg < 60 ? 'bad' : analysis.avg !== null && analysis.avg >= 80 ? 'ok' : undefined} />
       </div>
 
       <section className="card p-5">
@@ -121,11 +121,11 @@ export default function Bank() {
           </div>
           <div>
             <p className="eyebrow mb-1.5">প্রশ্নসংখ্যা</p>
-            <Seg value={count} onChange={setCount} options={[5, 10, 15, 20, 30].map((n) => ({ value: n, label: `${n}টি` }))} />
+            <Seg value={count} onChange={setCount} options={[5, 10, 15, 20, 30].map((n) => ({ value: n, label: `${bn(n)}টি` }))} />
           </div>
           <div className="hairline" />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="num text-xs text-[color:var(--muted)]">⏱ সময়: <b className="text-[color:var(--text-2)]">{Math.min(count, pool.length)} মিনিট</b> — প্রতি প্রশ্ন ১ মিনিট</p>
+            <p className="num text-xs text-[color:var(--muted)]">⏱ সময়: <b className="text-[color:var(--text-2)]">{bn(Math.min(count, pool.length))} মিনিট</b> — প্রতি প্রশ্ন ১ মিনিট</p>
             <Btn onClick={start} disabled={pool.length === 0}>
               <Play className="h-4 w-4" /> মক শুরু করো
             </Btn>
@@ -145,10 +145,10 @@ export default function Bank() {
               <div key={s.subject}>
                 <div className="mb-1 flex items-center justify-between text-sm">
                   <span className="font-bold text-[color:var(--text-2)]">{s.subject}</span>
-                  <span className="num font-extrabold" style={{ color: s.pct < 60 ? 'var(--bad)' : s.pct < 80 ? 'var(--warn)' : 'var(--ok)' }}>{s.pct}%</span>
+                  <span className="num font-extrabold" style={{ color: s.pct < 60 ? 'var(--bad)' : s.pct < 80 ? 'var(--warn)' : 'var(--ok)' }}>{bn(s.pct)}%</span>
                 </div>
                 <Bar pct={s.pct} tone={s.pct < 60 ? 'var(--bad)' : s.pct < 80 ? 'var(--warn)' : 'var(--ok)'} />
-                <p className="num mt-0.5 text-[11px] text-[color:var(--muted)]">{s.c}/{s.t} সঠিক</p>
+                <p className="num mt-0.5 text-[11px] text-[color:var(--muted)]">{bn(s.c)}/{bn(s.t)} সঠিক</p>
               </div>
             ))}
           </div>
@@ -174,12 +174,12 @@ export default function Bank() {
               <div key={r.id} className="row-item flex items-center justify-between gap-3 px-4 py-2.5">
                 <div className="min-w-0">
                   <p className="num text-sm font-bold text-[color:var(--text-2)]">
-                    {r.count} প্রশ্ন · {r.correct}/{r.count} সঠিক
-                    {r.weak?.length > 0 && <span className="text-[color:var(--bad)]"> · দুর্বল: {r.weak.length} বিষয়</span>}
+                    {bn(r.count)} প্রশ্ন · {bn(r.correct)}/{bn(r.count)} সঠিক
+                    {r.weak?.length > 0 && <span className="text-[color:var(--bad)]"> · দুর্বল: {bn(r.weak.length)} বিষয়</span>}
                   </p>
                   <p className="text-[11px] text-[color:var(--muted)]">{new Date(r.at).toLocaleDateString('bn-BD')}</p>
                 </div>
-                <span className="num text-lg font-extrabold" style={{ color: r.scorePct >= 60 ? 'var(--ok)' : 'var(--bad)' }}>{r.scorePct}%</span>
+                <span className="num text-lg font-extrabold" style={{ color: r.scorePct >= 60 ? 'var(--ok)' : 'var(--bad)' }}>{bn(r.scorePct)}%</span>
               </div>
             ))}
           </div>
@@ -188,7 +188,7 @@ export default function Bank() {
 
       <section className="card p-5">
         <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-extrabold">নিজের প্রশ্ন <span className="num text-[color:var(--muted)]">({state.locker.mcqs.length})</span></h2>
+          <h2 className="text-[15px] font-extrabold">নিজের প্রশ্ন <span className="num text-[color:var(--muted)]">({bn(state.locker.mcqs.length)})</span></h2>
           <Btn tone="soft" size="sm" onClick={() => setShowForm(!showForm)}>
             {showForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
           </Btn>
@@ -314,9 +314,9 @@ function Runner({ run, setRun, submit, onQuit }) {
           <X className="h-4 w-4" />
         </button>
         <div className="text-center">
-          <p className="num text-xs font-bold text-[color:var(--muted)]">প্রশ্ন {run.idx + 1}/{run.qs.length} · উত্তর {answered}</p>
+          <p className="num text-xs font-bold text-[color:var(--muted)]">প্রশ্ন {bn(run.idx + 1)}/{bn(run.qs.length)} · উত্তর {bn(answered)}</p>
           <p className="num text-lg font-extrabold" style={{ color: run.left <= 30 ? 'var(--bad)' : 'var(--accent-strong)' }}>
-            ⏱ {mm}:{ss}
+            ⏱ {bn(mm)}:{bn(ss)}
           </p>
         </div>
         <Btn tone="soft" size="sm" onClick={() => setConfirmSubmit(true)}>জমা দাও</Btn>
@@ -363,7 +363,7 @@ function Runner({ run, setRun, submit, onQuit }) {
                 }`}
                 style={i === run.idx ? {} : { background: typeof run.picks[qq.id] === 'number' ? 'var(--ok-soft)' : 'var(--surface-2)', border: '1px solid var(--border)' }}
               >
-                {i + 1}
+                {bn(i + 1)}
               </button>
             ))}
           </div>
@@ -402,10 +402,10 @@ function ResultView({ data, onAgain, onHome }) {
       <section className="card p-6 text-center">
         <p className="eyebrow">তোমার স্কোর</p>
         <p className="num mt-2 text-[56px] font-extrabold leading-none tracking-tight" style={{ color: record.scorePct >= 80 ? 'var(--ok)' : record.scorePct >= 60 ? 'var(--warn)' : 'var(--bad)' }}>
-          {record.scorePct}%
+          {bn(record.scorePct)}%
         </p>
         <p className="num mt-3 text-sm font-bold text-[color:var(--text-2)]">
-          {record.correct} সঠিক · {record.wrong} ভুল · {record.skipped} ফাঁকা · {Math.round(record.usedSec)}সে
+          {bn(record.correct)} সঠিক · {bn(record.wrong)} ভুল · {bn(record.skipped)} ফাঁকা · {bn(Math.round(record.usedSec))}সে
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <Btn onClick={onAgain}><RotateCcw className="h-4 w-4" /> আবার দাও</Btn>
@@ -423,7 +423,7 @@ function ResultView({ data, onAgain, onHome }) {
                 <div key={k}>
                   <div className="mb-1 flex justify-between text-sm">
                     <span className="font-bold text-[color:var(--text-2)]">{k}</span>
-                    <span className="num font-extrabold" style={{ color: pct < 60 ? 'var(--bad)' : pct < 80 ? 'var(--warn)' : 'var(--ok)' }}>{pct}%</span>
+                    <span className="num font-extrabold" style={{ color: pct < 60 ? 'var(--bad)' : pct < 80 ? 'var(--warn)' : 'var(--ok)' }}>{bn(pct)}%</span>
                   </div>
                   <Bar pct={pct} tone={pct < 60 ? 'var(--bad)' : pct < 80 ? 'var(--warn)' : 'var(--ok)'} />
                 </div>
@@ -449,7 +449,7 @@ function ResultView({ data, onAgain, onHome }) {
               style={{ borderColor: r.ok ? 'color-mix(in srgb, var(--ok) 30%, var(--border))' : 'color-mix(in srgb, var(--bad) 30%, var(--border))' }}
             >
               <p className="text-sm font-bold text-[color:var(--text)]">
-                <span className="num mr-1.5 text-[color:var(--muted)]">{i + 1}.</span>{r.q}
+                <span className="num mr-1.5 text-[color:var(--muted)]">{bn(i + 1)}.</span>{r.q}
                 <span className="ml-2 text-xs font-extrabold" style={{ color: r.ok ? 'var(--ok)' : 'var(--bad)' }}>
                   {r.ok ? 'সঠিক ✅' : r.pick === null ? 'ফাঁকা' : 'ভুল ❌'}
                 </span>
