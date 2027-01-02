@@ -16,8 +16,8 @@ export default defineConfig({
         description:
           'HSC 2028 বিজ্ঞান বিভাগের শিক্ষার্থীদের জন্য Discipline OS — রুটিন, সিলেবাস ট্র্যাকার, ফোকাস টাইমার, মক টেস্ট ও লাইভ এক্সাম হল।',
         lang: 'bn',
-        theme_color: '#7c3aed',
-        background_color: '#060608',
+        theme_color: '#1d4ed8',
+        background_color: '#060a14',
         display: 'standalone',
         start_url: '/',
         icons: [
