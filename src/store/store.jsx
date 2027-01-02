@@ -2,12 +2,25 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef } fro
 import { FINAL_DAILY_ROUTINE } from '../data/syllabus'
 import { diffDays, todayKey } from '../lib/date'
 import { uid } from '../lib/id'
+import { sanitizeCqList, sanitizeMcqList } from '../lib/mcq'
 import { loadJSON, saveJSON } from '../lib/storage'
 import * as sync from '../lib/sync'
 import { dedupeRoutineCopies, mergeTaskLists, normalizeTasks, ROUTINE_TITLES } from '../lib/tasks'
 
 const STATE_KEY = 'hsc2028_only_discipline_v1'
 const STREAK_KEY = 'hsc2028_streak_info'
+const MCQ_KEY = 'hsc2028_custom_mcqs'
+const CQ_KEY = 'hsc2028_custom_cqs'
+const NAME_KEY = 'hsc2028_exam_name'
+const HISTORY_KEY = 'hsc2028_live_exam_history'
+
+// bank slice field → cloud kv key in the per-account user_kv table
+const BANK_KV_KEYS = {
+  mcqs: 'custom_mcqs',
+  cqs: 'custom_cqs',
+  examName: 'exam_name',
+  examHistory: 'exam_history',
+}
 
 // ---------------------------------------------------------------------------
 // Pure state helpers
@@ -20,6 +33,12 @@ function markStreak(streak, today) {
   if (gap === 1) return { count: streak.count + 1, lastDate: today }
   if (gap > 1) return { count: 1, lastDate: today }
   return streak
+}
+
+// Tolerant: a corrupted history entry must never crash the UI
+function sanitizeHistory(list) {
+  if (!Array.isArray(list)) return []
+  return list.filter((h) => h && typeof h === 'object' && !Array.isArray(h))
 }
 
 function initialState() {
@@ -39,6 +58,12 @@ function initialState() {
       reflection: typeof saved?.reflection === 'string' ? saved.reflection : '',
     },
     streak,
+    bank: {
+      mcqs: sanitizeMcqList(loadJSON(MCQ_KEY, [])),
+      cqs: sanitizeCqList(loadJSON(CQ_KEY, [])),
+      examName: String(loadJSON(NAME_KEY, '') || ''),
+      examHistory: sanitizeHistory(loadJSON(HISTORY_KEY, [])),
+    },
     user: null,
   }
 }
@@ -91,6 +116,9 @@ function reducer(state, action) {
     case 'STREAK_MARK':
       return { ...state, streak: markStreak(state.streak, todayKey()) }
 
+    case 'BANK_PATCH':
+      return { ...state, bank: { ...state.bank, ...action.patch } }
+
     default:
       return state
   }
@@ -126,6 +154,20 @@ export function StoreProvider({ children }) {
     saveJSON(STREAK_KEY, state.streak)
   }, [state.streak])
 
+  // Bank slice → the SAME localStorage keys as before (existing users keep data)
+  useEffect(() => {
+    saveJSON(MCQ_KEY, state.bank.mcqs)
+    saveJSON(CQ_KEY, state.bank.cqs)
+    saveJSON(NAME_KEY, state.bank.examName)
+    saveJSON(HISTORY_KEY, state.bank.examHistory)
+  }, [state.bank])
+
+  // Streak → cloud whenever it actually changes (same-day marks keep object identity)
+  useEffect(() => {
+    const u = stateRef.current.user
+    if (u) sync.saveKv(u, 'streak', state.streak)
+  }, [state.streak])
+
   // Streak check on mount (yesterday → +1, older → reset)
   useEffect(() => {
     dispatch({ type: 'STREAK_MARK' })
@@ -147,6 +189,17 @@ export function StoreProvider({ children }) {
         pledgeSigned: c.pledgeSigned,
         checkedRules: c.checkedRules,
         reflection: c.reflection,
+      })
+    }
+
+    // Bank slice = custom MCQs/CQs + exam name/history. patchBank is the ONLY
+    // mutation path: local state + the same localStorage keys + per-key cloud push.
+    const patchBank = (patch) => {
+      dispatch({ type: 'BANK_PATCH', patch })
+      const u = user()
+      Object.entries(patch).forEach(([field, value]) => {
+        const cloudKey = BANK_KV_KEYS[field]
+        if (cloudKey) sync.saveKv(u, cloudKey, value)
       })
     }
 
@@ -246,6 +299,16 @@ export function StoreProvider({ children }) {
         clearTimeout(reflectionTimerRef.current)
         reflectionTimerRef.current = setTimeout(pushCommitment, 800)
       },
+
+      patchBank,
+      setExamName: (name) => patchBank({ examName: String(name ?? '') }),
+
+      /** Host finished an exam → upsert that room's record (cloud-synced). */
+      saveExamResult: (record, roomCode) => {
+        const hist = stateRef.current.bank.examHistory
+        const next = [record, ...hist.filter((h) => h && h.roomCode !== roomCode)].slice(0, 10)
+        patchBank({ examHistory: next })
+      },
     }
   }, [])
 
@@ -256,13 +319,13 @@ export function StoreProvider({ children }) {
     let active = true
 
     ;(async () => {
-      const snap = await sync.fetchSnapshot(user)
-      if (!active || !snap) return
+      const [snap, kv] = await Promise.all([sync.fetchSnapshot(user), sync.fetchKv(user)])
+      if (!active || (!snap && !kv)) return
       const today = todayKey()
       const patch = {}
 
       // --- Tasks: union by title|completed|date ---
-      if (Array.isArray(snap.tasks)) {
+      if (snap && Array.isArray(snap.tasks)) {
         const { cloud, localOnly } = mergeTaskLists(snap.tasks, stateRef.current.tasks, today)
         const syncedLocal = await Promise.all(
           localOnly.map(async (t) => {
@@ -277,7 +340,7 @@ export function StoreProvider({ children }) {
       // --- Syllabus: most advanced status wins; local-advanced pushed up ---
       const RANK = { not_started: 0, in_progress: 1, completed: 2, revision: 3 }
       const localProgress = stateRef.current.syllabusProgress || {}
-      const cloudProgress = snap.syllabusProgress
+      const cloudProgress = snap ? snap.syllabusProgress : null
       if (cloudProgress && Object.keys(cloudProgress).length > 0) {
         const merged = { ...localProgress }
         Object.entries(cloudProgress).forEach(([ch, st]) => {
@@ -294,7 +357,7 @@ export function StoreProvider({ children }) {
       }
 
       // --- Focus sessions: union by subject|minutes|completedAt ---
-      if (Array.isArray(snap.sessions) && snap.sessions.length > 0) {
+      if (snap && Array.isArray(snap.sessions) && snap.sessions.length > 0) {
         const keyOf = (s) => `${s.subject}|${s.minutes}|${s.completedAt}`
         const merged = [...(stateRef.current.sessions || [])]
         snap.sessions.forEach((s) => {
@@ -306,7 +369,7 @@ export function StoreProvider({ children }) {
       }
 
       // --- Commitment: union rules, OR the pledge, local reflection wins ---
-      if (snap.commitment) {
+      if (snap && snap.commitment) {
         const c = stateRef.current.commitment
         const merged = {
           pledgeSigned: c.pledgeSigned || Boolean(snap.commitment.pledgeSigned),
@@ -317,6 +380,52 @@ export function StoreProvider({ children }) {
         }
         patch.commitment = merged
         sync.saveCommitment(user, merged)
+      }
+
+      // --- Bank (custom MCQs/CQs, exam name, history, streak) — per-account kv ---
+      if (kv && typeof kv === 'object') {
+        const bank = stateRef.current.bank
+        const bankPatch = {}
+        const unionById = (localList, cloudList) => {
+          const seen = new Set(localList.map((x) => x?.id))
+          return [...localList, ...(cloudList || []).filter((x) => x?.id && !seen.has(x.id))]
+        }
+
+        if (Array.isArray(kv.custom_mcqs)) {
+          const merged = unionById(bank.mcqs, sanitizeMcqList(kv.custom_mcqs))
+          bankPatch.mcqs = merged
+          sync.saveKv(user, 'custom_mcqs', merged)
+        }
+        if (Array.isArray(kv.custom_cqs)) {
+          const merged = unionById(bank.cqs, sanitizeCqList(kv.custom_cqs))
+          bankPatch.cqs = merged
+          sync.saveKv(user, 'custom_cqs', merged)
+        }
+        if (Array.isArray(kv.exam_history)) {
+          const seen = new Set(bank.examHistory.map((x) => x?.roomCode))
+          const extras = kv.exam_history.filter((x) => x?.roomCode && !seen.has(x.roomCode))
+          const merged = [...bank.examHistory, ...extras].slice(0, 10)
+          bankPatch.examHistory = merged
+          sync.saveKv(user, 'exam_history', merged)
+        }
+        if (typeof kv.exam_name === 'string' && !bank.examName.trim()) {
+          bankPatch.examName = kv.exam_name
+        }
+        if (kv.streak && typeof kv.streak === 'object') {
+          const local = stateRef.current.streak
+          const cloud = kv.streak
+          let winner = local
+          if (cloud.lastDate && (!local.lastDate || cloud.lastDate > local.lastDate)) winner = cloud
+          else if (cloud.lastDate === local.lastDate && (Number(cloud.count) || 0) > (local.count || 0)) {
+            winner = cloud
+          }
+          const normalized =
+            winner === local ? local : { count: Number(winner.count) || 0, lastDate: winner.lastDate || null }
+          if (normalized !== local) patch.streak = normalized
+          sync.saveKv(user, 'streak', normalized)
+        }
+
+        if (Object.keys(bankPatch).length > 0) patch.bank = { ...bank, ...bankPatch }
       }
 
       dispatch({ type: 'HYDRATE', patch })

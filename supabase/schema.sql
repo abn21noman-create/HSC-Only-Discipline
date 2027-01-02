@@ -55,11 +55,22 @@ create table if not exists public.commitment_logs (
   unique (user_id, log_date)
 );
 
+-- Per-account key/value store — anything that is not a table-shaped record
+-- lives here: streak, custom MCQs, custom CQs, exam name, exam history.
+create table if not exists public.user_kv (
+  user_id uuid references auth.users on delete cascade not null,
+  key text not null,
+  value jsonb not null default 'null'::jsonb,
+  updated_at timestamp with time zone default timezone('utc'::text, now()),
+  primary key (user_id, key)
+);
+
 alter table public.profiles enable row level security;
 alter table public.daily_tasks enable row level security;
 alter table public.syllabus_progress enable row level security;
 alter table public.focus_sessions enable row level security;
 alter table public.commitment_logs enable row level security;
+alter table public.user_kv enable row level security;
 
 -- RLS policies are created only when missing, so re-running never errors.
 do $$
@@ -101,6 +112,14 @@ begin
     where schemaname = 'public' and tablename = 'commitment_logs' and policyname = 'Users manage own commitments'
   ) then
     create policy "Users manage own commitments" on public.commitment_logs
+      for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'user_kv' and policyname = 'Users manage own kv'
+  ) then
+    create policy "Users manage own kv" on public.user_kv
       for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
   end if;
 end $$;

@@ -1,21 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { FileQuestion, Plus, Trash2, CheckCircle2, BookOpen } from 'lucide-react'
 import { HSC_SUBJECTS } from '../../data/syllabus'
 import { BUILTIN_MCQS } from '../../data/questions'
-import { sanitizeCqList, sanitizeMcqList } from '../../lib/mcq'
-import { loadJSON, saveJSON } from '../../lib/storage'
 import { uid } from '../../lib/id'
+import { useStore } from '../../store/store'
 import { Card, EmptyState } from '../../components/ui'
 
-const MCQ_KEY = 'hsc2028_custom_mcqs'
-const CQ_KEY = 'hsc2028_custom_cqs'
-
 export default function QuestionBank() {
+  const { state, commands } = useStore()
   const [type, setType] = useState('mcq')
   const [filterSubject, setFilterSubject] = useState('all')
-  // Sanitized: corrupted localStorage entries are dropped, never rendered
-  const [mcqs, setMcqs] = useState(() => sanitizeMcqList(loadJSON(MCQ_KEY, [])))
-  const [cqs, setCqs] = useState(() => sanitizeCqList(loadJSON(CQ_KEY, [])))
+  // Custom questions live in the central store — cloud-synced per account,
+  // sanitized so corrupted entries are dropped, never rendered
+  const mcqs = state.bank.mcqs
+  const cqs = state.bank.cqs
 
   // MCQ form
   const [subject, setSubject] = useState(HSC_SUBJECTS[0].name)
@@ -34,16 +32,6 @@ export default function QuestionBank() {
   const [cqG, setCqG] = useState('')
   const [cqGh, setCqGh] = useState('')
 
-  useEffect(() => {
-    saveJSON(MCQ_KEY, mcqs)
-    // Same-tab refresh signal for the exam room
-    window.dispatchEvent(new CustomEvent('hsc2028_mcqs_changed'))
-  }, [mcqs])
-
-  useEffect(() => {
-    saveJSON(CQ_KEY, cqs)
-  }, [cqs])
-
   const handleAddMcq = (e) => {
     e.preventDefault()
     if (!question.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return
@@ -55,7 +43,7 @@ export default function QuestionBank() {
       options: [optA.trim(), optB.trim(), optC.trim(), optD.trim()],
       answer: Number(answer),
     }
-    setMcqs((prev) => [item, ...prev])
+    commands.patchBank({ mcqs: [item, ...mcqs] })
     setQuestion('')
     setOptA('')
     setOptB('')
@@ -74,7 +62,7 @@ export default function QuestionBank() {
       stem: cqStem.trim(),
       parts: { k: cqK.trim(), kh: cqKh.trim(), g: cqG.trim(), gh: cqGh.trim() },
     }
-    setCqs((prev) => [item, ...prev])
+    commands.patchBank({ cqs: [item, ...cqs] })
     setCqStem('')
     setCqK('')
     setCqKh('')
@@ -335,7 +323,7 @@ export default function QuestionBank() {
                     </div>
                     {!m.builtin && (
                       <button
-                        onClick={() => setMcqs((prev) => prev.filter((x) => x.id !== m.id))}
+                        onClick={() => commands.patchBank({ mcqs: mcqs.filter((x) => x.id !== m.id) })}
                         className="p-1.5 text-slate-400 hover:text-rose-500 transition"
                         aria-label="প্রশ্ন ডিলিট করুন"
                       >
@@ -386,7 +374,7 @@ export default function QuestionBank() {
                     </p>
                   </div>
                   <button
-                    onClick={() => setCqs((prev) => prev.filter((x) => x.id !== c.id))}
+                    onClick={() => commands.patchBank({ cqs: cqs.filter((x) => x.id !== c.id) })}
                     className="p-1.5 text-slate-400 hover:text-rose-500 transition"
                     aria-label="প্রশ্ন ডিলিট করুন"
                   >
