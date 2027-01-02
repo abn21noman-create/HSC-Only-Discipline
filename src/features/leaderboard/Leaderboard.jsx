@@ -1,7 +1,6 @@
 import { Trophy } from 'lucide-react'
 import { HSC_SUBJECTS } from '../../data/syllabus'
 import { disciplineScore } from '../../lib/score'
-import { loadJSON } from '../../lib/storage'
 import { useStore } from '../../store/store'
 import { Card } from '../../components/ui'
 
@@ -19,7 +18,7 @@ export default function Leaderboard() {
   const totalFocusMinutes = sessions.reduce((acc, s) => acc + s.minutes, 0)
   const totalChapters = HSC_SUBJECTS.reduce((acc, s) => acc + s.chapters.length, 0)
 
-  const examHistory = loadJSON('hsc2028_live_exam_history', [])
+  const examHistory = state.bank.examHistory
 
   return (
     <Card>

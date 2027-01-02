@@ -18,18 +18,19 @@ import { HSC_SUBJECTS } from '../../data/syllabus'
 import { BUILTIN_MCQS } from '../../data/questions'
 import { isSupabaseConfigured } from '../../lib/supabase'
 import { sanitizeMcqList, shuffle } from '../../lib/mcq'
-import { loadJSON, saveJSON } from '../../lib/storage'
+import { useStore } from '../../store/store'
 import { uid } from '../../lib/id'
 import { useRoomChannel } from './useRoomChannel'
 import { Chip, EmptyState } from '../../components/ui'
 
 const DURATIONS = [1, 3, 5, 10, 15]
-const HISTORY_KEY = 'hsc2028_live_exam_history'
-const NAME_KEY = 'hsc2028_exam_name'
 
 export default function ExamRoom() {
-  // ---- Identity ----
-  const [studentName, setStudentName] = useState(() => loadJSON(NAME_KEY, ''))
+  const { state, commands } = useStore()
+
+  // ---- Identity (exam name is cloud-synced per account) ----
+  const studentName = state.bank.examName
+  const setStudentName = (value) => commands.patchBank({ examName: String(value ?? '') })
   const myIdRef = useRef(uid('u'))
 
   // ---- Room setup ----
@@ -43,32 +44,11 @@ export default function ExamRoom() {
   const [isHost, setIsHost] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  // ---- Question pool (built-in + student's own, from localStorage) ----
-  const [mcqVersion, setMcqVersion] = useState(0)
-
-  useEffect(() => {
-    setMcqVersion((v) => v + 1)
-    const onStorage = (e) => {
-      if (e.key === 'hsc2028_custom_mcqs') setMcqVersion((v) => v + 1)
-    }
-    const onMcqsChanged = () => setMcqVersion((v) => v + 1)
-    window.addEventListener('storage', onStorage)
-    window.addEventListener('hsc2028_mcqs_changed', onMcqsChanged)
-    return () => {
-      window.removeEventListener('storage', onStorage)
-      window.removeEventListener('hsc2028_mcqs_changed', onMcqsChanged)
-    }
-  }, [phase])
-
-  const customMcqs = useMemo(() => {
-    try {
-      const userMcqs = sanitizeMcqList(loadJSON('hsc2028_custom_mcqs', []))
-      return [...BUILTIN_MCQS, ...userMcqs]
-    } catch {
-      return [...BUILTIN_MCQS]
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mcqVersion])
+  // ---- Question pool (built-in + the student's own, cloud-synced via the store) ----
+  const customMcqs = useMemo(
+    () => [...BUILTIN_MCQS, ...sanitizeMcqList(state.bank.mcqs)],
+    [state.bank.mcqs]
+  )
 
   const folderMap = useMemo(() => {
     const map = {}
@@ -106,21 +86,10 @@ export default function ExamRoom() {
   startedAtRef.current = startedAt
   examDurationRef.current = durationMin
 
-  // ---- Persisted past exam leaderboards ----
-  const [examHistory, setExamHistory] = useState(() => {
-    const list = loadJSON(HISTORY_KEY, [])
-    return Array.isArray(list) ? list : []
-  })
-
-  useEffect(() => {
-    saveJSON(HISTORY_KEY, examHistory)
-  }, [examHistory])
+  // ---- Persisted past exam leaderboards (cloud-synced via the store) ----
+  const examHistory = state.bank.examHistory
 
   const displayName = studentName.trim() || 'HSC শিক্ষার্থী'
-
-  useEffect(() => {
-    if (studentName.trim()) saveJSON(NAME_KEY, studentName.trim())
-  }, [studentName])
 
   // ---- Realtime channel ----
   const { send } = useRoomChannel({
@@ -268,7 +237,7 @@ export default function ExamRoom() {
       date: new Date().toLocaleDateString('bn-BD'),
       leaderboard: nextBoard,
     }
-    setExamHistory((hist) => [record, ...hist.filter((h) => h.roomCode !== activeRoom)].slice(0, 10))
+    commands.saveExamResult(record, activeRoom)
 
     send('submit_score', entry)
     setPhase('result')

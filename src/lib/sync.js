@@ -157,3 +157,33 @@ export async function saveCommitment(user, { pledgeSigned, checkedRules, reflect
     // ignore
   }
 }
+
+/**
+ * Per-account key/value rows (user_kv table) — streak, custom MCQs/CQs,
+ * exam name, exam history. Resolves to { key: value } or null.
+ */
+export async function fetchKv(user) {
+  if (!canSync(user)) return null
+  try {
+    const { data, error } = await supabase.from('user_kv').select('key,value').eq('user_id', user.id)
+    if (error) return null
+    return (data || []).reduce((acc, row) => {
+      acc[row.key] = row.value
+      return acc
+    }, {})
+  } catch {
+    return null
+  }
+}
+
+export async function saveKv(user, key, value) {
+  if (!canSync(user)) return
+  try {
+    await supabase.from('user_kv').upsert(
+      { user_id: user.id, key, value: value === undefined ? null : value, updated_at: new Date().toISOString() },
+      { onConflict: 'user_id,key' }
+    )
+  } catch {
+    // offline — localStorage already updated, merge-on-login pushes it up
+  }
+}

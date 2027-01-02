@@ -14,6 +14,7 @@ import {
   Sun,
   Moon,
   Globe,
+  CloudOff,
 } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { useStore, useCommands } from './store/store'
@@ -230,6 +231,25 @@ export default function App() {
         </header>
 
         <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto">
+          {/* Guest-mode warning: local-only data can be lost — sign in to protect it */}
+          {!user && isSupabaseConfigured && (
+            <div className="page-enter mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center gap-3 rounded-2xl border border-amber-300/70 dark:border-amber-400/30 bg-amber-50 dark:bg-amber-400/10 p-4">
+              <CloudOff className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <p className="flex-1 text-sm leading-relaxed text-amber-800 dark:text-amber-200">
+                তোমার সব ডাটা এখন শুধু এই ব্রাউজারে সেভ হচ্ছে — ব্রাউজারের ডাটা মুছে গেলে সব হারিয়ে যাবে।{' '}
+                <span className="font-semibold">
+                  অ্যাকাউন্ট খুললে সব ডাটা (টাস্ক, সিলেবাস, ফোকাস, প্রশ্নব্যাংক, এক্সাম) তোমার অ্যাকাউন্টে সেভ হবে
+                </span>{' '}
+                — যেকোনো ডিভাইস থেকে লগইন করলেই সব ফিরে পাবে।
+              </p>
+              <button
+                onClick={() => setAuthModalOpen(true)}
+                className="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 text-sm font-semibold shadow-sm transition"
+              >
+                লগইন / সাইন-আপ
+              </button>
+            </div>
+          )}
           {/* Conditional (light) views */}
           {activeTab === 'dashboard' && (
             <div className="page-enter">
