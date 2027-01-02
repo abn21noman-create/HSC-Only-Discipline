@@ -68,6 +68,17 @@ export default function ExamRoom() {
   // ---- Realtime state ----
   const [participants, setParticipants] = useState([])
   const [leaderboard, setLeaderboard] = useState([])
+  // Mirrors kept fresh for broadcast handlers (no re-subscribe needed)
+  const examQuestionsRef = useRef(examQuestions)
+  const leaderboardRef = useRef(leaderboard)
+  examQuestionsRef.current = examQuestions
+  leaderboardRef.current = leaderboard
+
+  // Grade an answer-pair list [questionId, chosenIndex] against the local key
+  const gradeAnswers = (pairs) => {
+    const byId = new Map(Array.isArray(pairs) ? pairs.filter((p) => Array.isArray(p)) : [])
+    return examQuestionsRef.current.reduce((acc, q) => (byId.get(q.id) === q.answer ? acc + 1 : acc), 0)
+  }
 
   // ---- Exam state (ephemeral — intentionally NOT in the global store) ----
   const [currentIdx, setCurrentIdx] = useState(0)
@@ -119,14 +130,38 @@ export default function ExamRoom() {
       setStartedAt(Date.now())
       setPhase('exam')
     },
-    onScore: (payload) => {
-      if (!payload?.id) return
-      setLeaderboard((prev) => {
-        const rest = prev.filter((r) => r.id !== payload.id)
-        return [...rest, payload].sort(
-          (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
-        )
+    // HOST ONLY: participants send RAW answers (never self-reported scores) —
+    // the host grades them against the answer key and publishes the board.
+    onScore: (raw) => {
+      if (!isHostRef.current || !raw?.id) return
+      const entry = {
+        id: raw.id,
+        name: raw.name || 'শিক্ষার্থী',
+        score: gradeAnswers(raw.answers),
+        total: examQuestionsRef.current.length,
+        timeSec: raw.timeSec,
+        tabWarnings: raw.tabWarnings,
+      }
+      const next = [...leaderboardRef.current.filter((r) => r.id !== entry.id), entry].sort(
+        (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
+      )
+      leaderboardRef.current = next
+      setLeaderboard(next)
+      send('exam_result', {
+        examId: myExamIdRef.current,
+        board: next,
+        questions: examQuestionsRef.current,
       })
+    },
+    // Everyone: the host's graded board (answer key included — exam is over)
+    onExamResult: (payload) => {
+      if (!payload || !Array.isArray(payload.board)) return
+      if (payload.examId && myExamIdRef.current && payload.examId !== myExamIdRef.current) return
+      if (Array.isArray(payload.questions) && payload.questions.length > 0) {
+        setExamQuestions(payload.questions)
+      }
+      leaderboardRef.current = payload.board
+      setLeaderboard(payload.board)
     },
   })
 
@@ -161,12 +196,10 @@ export default function ExamRoom() {
 
   const activeQuestions = examQuestions
 
-  const score = useMemo(
-    () =>
-      activeQuestions.reduce((acc, item, idx) => (answers[idx] === item.answer ? acc + 1 : acc), 0),
-    [answers, activeQuestions]
-  )
-  const accuracy = activeQuestions.length ? Math.round((score / activeQuestions.length) * 100) : 0
+  // Own graded result (from the host's board) — scores are NEVER self-reported
+  const myEntry = leaderboard.find((r) => r.id === myIdRef.current)
+  const awaitingGrade =
+    Boolean(activeRoom) && isSupabaseConfigured && !isHost && phase === 'result' && !myEntry
 
   // ---- Actions ----
   const handleCreateRoom = () => {
@@ -195,6 +228,10 @@ export default function ExamRoom() {
     const examId = Date.now()
 
     const payload = { durationMin, subject: chosenSubject, questions: chosen, examId }
+    // SECURITY: strip the answer key before broadcast — only the host ever
+    // holds the answers during an exam; the key is published by exam_result
+    // AFTER the exam ends (for the review screen).
+    const safePayload = { ...payload, questions: chosen.map(({ answer, ...safe }) => safe) }
 
     setSubject(chosenSubject)
     setExamQuestions(chosen)
@@ -206,44 +243,68 @@ export default function ExamRoom() {
     setPhase('exam')
     // Fresh round → clear the previous round's leaderboard
     setLeaderboard([])
+    leaderboardRef.current = []
     myExamIdRef.current = examId
-    lastExamPayloadRef.current = payload
+    lastExamPayloadRef.current = safePayload
 
-    send('start_exam', payload)
+    send('start_exam', safePayload)
   }
 
   const handleSubmitExam = () => {
     const timeSec = startedAt
       ? Math.max(1, Math.round((Date.now() - startedAt) / 1000))
       : durationMin * 60
-    const entry = {
-      id: myIdRef.current,
-      name: displayName,
-      score,
-      total: activeQuestions.length,
-      timeSec,
-      tabWarnings,
+    const answerPairs = activeQuestions.map((q, idx) => [q.id, answers[idx] ?? null])
+
+    // Host (or solo practice): grade now against the local answer key
+    if (isHostRef.current || !isSupabaseConfigured) {
+      const entry = {
+        id: myIdRef.current,
+        name: displayName,
+        score: gradeAnswers(answerPairs),
+        total: activeQuestions.length,
+        timeSec,
+        tabWarnings,
+      }
+      const nextBoard = [...leaderboardRef.current.filter((r) => r.id !== entry.id), entry].sort(
+        (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
+      )
+      leaderboardRef.current = nextBoard
+      setLeaderboard(nextBoard)
+      if (isHostRef.current) {
+        send('exam_result', {
+          examId: myExamIdRef.current,
+          board: nextBoard,
+          questions: activeQuestions,
+        })
+      }
+    } else {
+      // Participant: send RAW answers — the HOST grades and publishes the board
+      send('submit_score', {
+        id: myIdRef.current,
+        name: displayName,
+        answers: answerPairs,
+        timeSec,
+        tabWarnings,
+        examId: myExamIdRef.current,
+      })
     }
-
-    const nextBoard = [...leaderboard.filter((r) => r.id !== entry.id), entry].sort(
-      (a, b) => (b.score ?? 0) - (a.score ?? 0) || (a.timeSec ?? 0) - (b.timeSec ?? 0)
-    )
-    setLeaderboard(nextBoard)
-
-    // Save this room's leaderboard in history for later viewing
-    const record = {
-      roomCode: activeRoom,
-      subject,
-      date: new Date().toLocaleDateString('bn-BD'),
-      leaderboard: nextBoard,
-    }
-    commands.saveExamResult(record, activeRoom)
-
-    send('submit_score', entry)
     setPhase('result')
   }
 
   handleSubmitExamRef.current = handleSubmitExam
+
+  // Host-graded board → save/update this room's record in history (all clients)
+  useEffect(() => {
+    if (phase !== 'result' || !activeRoom || leaderboard.length === 0) return
+    const record = {
+      roomCode: activeRoom,
+      subject,
+      date: new Date().toLocaleDateString('bn-BD'),
+      leaderboard,
+    }
+    commands.saveExamResult(record, activeRoom)
+  }, [phase, activeRoom, leaderboard])
 
   const handleLeaveRoom = () => {
     setActiveRoom(null)
@@ -670,18 +731,26 @@ export default function ExamRoom() {
         {/* RESULT */}
         {phase === 'result' && (
           <div className="mt-6 space-y-6">
+            {awaitingGrade && (
+              <div className="rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 p-4 text-sm font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                হোস্ট উত্তরপত্র গ্রেড করছে — ফলাফল এলে স্বয়ংক্রিয়ভাবে দেখা যাবে
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-3">
               <div className="rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 p-5 text-center">
                 <p className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">তোমার স্কোর</p>
                 <p className="text-3xl font-extrabold text-emerald-700 dark:text-emerald-300 mt-1">
-                  {score}/{activeQuestions.length}
+                  {myEntry ? `${myEntry.score}/${myEntry.total}` : '—'}
                 </p>
               </div>
               <div className="rounded-2xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/15 p-5 text-center">
                 <p className="text-xs text-blue-700 dark:text-blue-300 font-semibold">
                   নির্ভুলতা (Accuracy)
                 </p>
-                <p className="text-3xl font-extrabold text-blue-700 dark:text-blue-300 mt-1">{accuracy}%</p>
+                <p className="text-3xl font-extrabold text-blue-700 dark:text-blue-300 mt-1">
+                  {myEntry ? `${Math.round((myEntry.score / Math.max(1, myEntry.total)) * 100)}%` : '—'}
+                </p>
               </div>
               <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-5 text-center">
                 <p className="text-xs text-slate-600 dark:text-slate-400 font-semibold">ট্যাব পরিবর্তন</p>
@@ -745,7 +814,8 @@ export default function ExamRoom() {
               </div>
             </div>
 
-            {/* Review */}
+            {/* Review (needs the answer key — the host publishes it after the exam) */}
+            {myEntry && (
             <div className="space-y-3">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">উত্তরপত্র পর্যালোচনা</h3>
               {activeQuestions.map((item, idx) => {
@@ -791,6 +861,7 @@ export default function ExamRoom() {
                 )
               })}
             </div>
+            )}
           </div>
         )}
 
