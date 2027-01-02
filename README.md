@@ -110,31 +110,44 @@ VITE_SUPABASE_ANON_KEY=your-anon-jwt-key
 
 ---
 
-## 📁 ফোল্ডার স্ট্রাকচার
+## 📁 ফোল্ডার স্ট্রাকচার (নতুন আর্কিটেকচার)
 
 ```
 src/
-├── App.jsx                  # মেইন অ্যাপ (নেভিগেশন, স্টেট, LocalStorage)
-├── main.jsx                 # React root + ErrorBoundary
-├── index.css                # Tailwind + কাস্টম স্টাইল
-├── components/
-│   ├── AuthModal.jsx        # Supabase Auth (Email/Password)
-│   ├── CommitmentMode.jsx   # ডিসিপ্লিন রুলস + শপথ
-│   ├── DailyRoutine.jsx     # ফিক্সড ডেইলি রুটিন
-│   ├── FocusTimer.jsx       # পোমোদোরো/ডিপ ফোকাস টাইমার
-│   ├── LiveExamRoom.jsx     # মাল্টি-ইউজার লাইভ এক্সাম
-│   ├── QuestionBank.jsx     # MCQ/CQ অ্যাডমিন
-│   └── SyllabusTracker.jsx  # অধ্যায়-ভিত্তিক প্রগ্রেস
-├── data/
-│   └── syllabus.js          # বিষয়, অধ্যায়, ডিফল্ট টাস্ক, রুটিন
-├── lib/
+├── App.jsx                  # শেল: লেআউট, নেভিগেশন, থিম, ভাষা, auth listener
+├── main.jsx                 # React root + ErrorBoundary + StoreProvider
+├── index.css                # Tailwind + ডিজাইন টোকেন + মোবাইল পলিশ
+├── store/
+│   └── store.jsx            # ⭐ কেন্দ্রীয় স্টোর: pure reducer + commands + effects
+├── lib/                     # ফ্রেমওয়ার্ক-মুক্ত ইউটিলিটি (node দিয়ে টেস্টেবল)
+│   ├── date.js              # লোকাল-টাইমজোন তারিখ হেল্পার
+│   ├── id.js                # কলিশন-প্রুফ uid()
+│   ├── mcq.js               # MCQ/CQ ভ্যালিডেটর + Fisher-Yates shuffle
+│   ├── storage.js           # নিরাপদ localStorage wrapper
 │   ├── supabase.js          # Supabase ক্লায়েন্ট (ঐচ্ছিক)
-│   └── cloudSync.js         # ক্লাউড সিঙ্ক ফাংশন
-supabase/
-└── schema.sql               # সব টেবিল + RLS policy
+│   ├── sync.js              # ক্লাউড সিঙ্ক সার্ভিস (merge-on-login)
+│   ├── tasks.js             # টাস্ক নরমালাইজ/মার্জ (এক জায়গায়)
+│   └── score.js             # discipline score
+├── data/
+│   ├── syllabus.js          # ৯ বিষয় · ৭০ অধ্যায় · রুলস · রুটিন
+│   └── questions.js         # ৩২ বিল্ট-ইন জীববিজ্ঞান MCQ (ব্যাখ্যাসহ)
+├── components/              # শেয়ার্ড UI
+│   ├── ui.jsx               # Card / StatCard / Chip / EmptyState
+│   └── AuthModal.jsx        # Supabase auth (বাংলা এরর)
+└── features/                # প্রতি ফিচার এক ফোল্ডার
+    ├── dashboard/Dashboard.jsx
+    ├── routine/Routine.jsx
+    ├── tasks/Tasks.jsx
+    ├── syllabus/Syllabus.jsx
+    ├── questions/QuestionBank.jsx
+    ├── focus/FocusTimer.jsx
+    ├── commitment/Commitment.jsx
+    ├── leaderboard/Leaderboard.jsx
+    └── exam/                # ExamRoom.jsx + useRoomChannel.js
 ```
 
----
+সম্পূর্ণ প্ল্যান ও লজিক স্পেসিফিকেশন: **[PLAN.md](PLAN.md)**
+
 
 ## 🔐 ডাটা সুরক্ষা
 
