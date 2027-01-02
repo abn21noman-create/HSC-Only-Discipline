@@ -12,17 +12,17 @@
    ============================================================ */
 
 :root {
-  --bg: #f7f7fb;
+  --bg: #f6f8fc;
   --surface: #ffffff;
-  --surface-2: #f9f9fa;
-  --border: #e5e5ea;
-  --border-strong: #d6d6dd;
-  --text: #18181b;
-  --text-2: #3f3f46;
-  --muted: #8a8a94;
-  --accent: #7c3aed;
-  --accent-strong: #6d28d9;
-  --accent-soft: #f1eaff;
+  --surface-2: #f7f9fd;
+  --border: #e2e8f2;
+  --border-strong: #cbd6e8;
+  --text: #131c2e;
+  --text-2: #3b4a63;
+  --muted: #7e8ca6;
+  --accent: #1d4ed8;
+  --accent-strong: #1e40af;
+  --accent-soft: #eaf1ff;
   --ok: #059669;
   --ok-soft: #ecfdf5;
   --warn: #b45309;
@@ -32,17 +32,17 @@
 }
 
 .dark {
-  --bg: #060608;
-  --surface: #101014;
-  --surface-2: #17171d;
-  --border: #25252d;
-  --border-strong: #3a3a44;
-  --text: #f4f4f5;
-  --text-2: #d4d4da;
-  --muted: #8b8b95;
-  --accent: #8b5cf6;
-  --accent-strong: #a78bfa;
-  --accent-soft: rgba(139, 92, 246, 0.14);
+  --bg: #060a14;
+  --surface: #0d1424;
+  --surface-2: #131c30;
+  --border: #212e4a;
+  --border-strong: #33436a;
+  --text: #f2f5fc;
+  --text-2: #d2daec;
+  --muted: #8593b0;
+  --accent: #3b82f6;
+  --accent-strong: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.15);
   --ok: #34d399;
   --ok-soft: rgba(52, 211, 153, 0.12);
   --warn: #fbbf24;
@@ -92,7 +92,7 @@ select {
 .brand-strip {
   height: 3px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #7c3aed, #d946ef);
+  background: linear-gradient(90deg, #1d4ed8, #38bdf8);
 }
 
 /* ---------- type helpers ---------- */
@@ -130,7 +130,7 @@ select {
 }
 .btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.35);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.4);
 }
 .btn:disabled {
   opacity: 0.5;
@@ -143,7 +143,7 @@ select {
   box-shadow: 0 4px 16px -6px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .btn-primary:hover {
-  background: #6d28d9;
+  background: #1d4ed8;
   box-shadow: 0 6px 22px -6px color-mix(in srgb, var(--accent) 75%, transparent);
 }
 
@@ -199,7 +199,7 @@ select {
 }
 .input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.18);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
 }
 .input:disabled {
   opacity: 0.55;

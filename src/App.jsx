@@ -42,17 +42,6 @@ const TABS = ['home', 'study', 'track', 'focus', 'bank']
 const MORE = NAV.filter((n) => !TABS.includes(n.id))
 
 // each surface gets its own accent — the page feels alive but stays consistent
-const ACCENTS = {
-  home: '#7c3aed', // violet
-  study: '#0ea5e9', // sky
-  track: '#10b981', // emerald
-  focus: '#f97316', // orange
-  bank: '#d946ef', // fuchsia
-  hall: '#6366f1', // indigo
-  pledge: '#14b8a6', // teal
-  rank: '#f59e0b', // amber
-}
-
 export default function App() {
   const { state, commands } = useApp()
   const [tab, setTab] = useState('home')
@@ -148,15 +137,10 @@ export default function App() {
         </div>
       </header>
 
-      {/* view — accent vars scoped to the active screen */}
+      {/* view — unified royal sapphire accent comes from CSS tokens */}
       <main
         className="mx-auto max-w-4xl px-4 py-6 rise"
         key={tab}
-        style={{
-          '--accent': ACCENTS[active.id] || '#7c3aed',
-          '--accent-strong': `color-mix(in srgb, ${ACCENTS[active.id] || '#7c3aed'} 82%, black)`,
-          '--accent-soft': `color-mix(in srgb, ${ACCENTS[active.id] || '#7c3aed'} 12%, transparent)`,
-        }}
       >
         <View go={go} />
       </main>
