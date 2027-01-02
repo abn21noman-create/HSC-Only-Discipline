@@ -187,3 +187,54 @@ export async function saveKv(user, key, value) {
     // offline — localStorage already updated, merge-on-login pushes it up
   }
 }
+
+/**
+ * Multi-user leaderboard: everyone signed in can read all rows (RLS),
+ * but each student can only write their own. Returns ranked entries or null.
+ */
+export async function fetchLeaderboard(user) {
+  if (!canSync(user)) return null
+  try {
+    const { data, error } = await supabase
+      .from('leaderboard_entries')
+      .select('user_id,display_name,discipline_score,streak_days,focus_minutes,chapters_completed,updated_at')
+      .order('discipline_score', { ascending: false })
+      .order('streak_days', { ascending: false })
+      .limit(100)
+    if (error) return null
+    return (data || []).map((r) => ({
+      userId: r.user_id,
+      displayName: r.display_name || 'HSC 2028 শিক্ষার্থী',
+      disciplineScore: Number(r.discipline_score) || 0,
+      streakDays: Number(r.streak_days) || 0,
+      focusMinutes: Number(r.focus_minutes) || 0,
+      chaptersCompleted: Number(r.chapters_completed) || 0,
+      updatedAt: r.updated_at,
+    }))
+  } catch {
+    return null
+  }
+}
+
+export async function upsertLeaderboardEntry(
+  user,
+  { displayName, disciplineScore, streakDays, focusMinutes, chaptersCompleted }
+) {
+  if (!canSync(user)) return
+  try {
+    await supabase.from('leaderboard_entries').upsert(
+      {
+        user_id: user.id,
+        display_name: displayName || 'HSC 2028 শিক্ষার্থী',
+        discipline_score: Math.max(0, Math.min(100, Number(disciplineScore) || 0)),
+        streak_days: Math.max(0, Number(streakDays) || 0),
+        focus_minutes: Math.max(0, Number(focusMinutes) || 0),
+        chapters_completed: Math.max(0, Number(chaptersCompleted) || 0),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    )
+  } catch {
+    // offline — the next metric change retries
+  }
+}
