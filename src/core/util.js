@@ -75,3 +75,29 @@ export function disciplineScore({ taskPct = 0, rulesDone = 0, rulesTotal = 5, si
 export function countdownDays(target = '2028-06-18', from = todayKey()) {
   return Math.max(0, daysBetween(from, target))
 }
+
+/** Gamification levels — derived from real activity, no extra storage. */
+export const LEVELS = [
+  { min: 0, title: 'নবীন যোদ্ধা', emoji: '🌱' },
+  { min: 250, title: 'অনুশীলনী', emoji: '📘' },
+  { min: 600, title: 'একাগ্র সাধক', emoji: '🔥' },
+  { min: 1100, title: 'শৃঙ্খলাবান', emoji: '⚔️' },
+  { min: 1800, title: 'ডিসিপ্লিন মাস্টার', emoji: '👑' },
+]
+
+export function levelFor(xp) {
+  let idx = 0
+  LEVELS.forEach((l, i) => {
+    if (xp >= l.min) idx = i
+  })
+  const cur = LEVELS[idx]
+  const next = LEVELS[idx + 1] || null
+  const span = next ? next.min - cur.min : 1
+  return {
+    index: idx,
+    title: cur.title,
+    emoji: cur.emoji,
+    next: next ? next.min : null,
+    pct: next ? Math.round(((xp - cur.min) / span) * 100) : 100,
+  }
+}
