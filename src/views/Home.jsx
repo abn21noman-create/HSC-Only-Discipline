@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { AlarmClock, BookOpenCheck, DoorOpen, Flame, PenLine, ShieldCheck } from 'lucide-react'
 import { EXAM_TARGET, ROUTINE_TITLES, RULES, SUBJECTS, TOTAL_CHAPTERS } from '../data/curriculum'
-import { disciplineScore, todayKey } from '../core/util'
+import { bn, disciplineScore, todayKey } from '../core/util'
 import { useApp } from '../core/store'
 import { Bar, Btn, PageHeader, Pill, Ring, Stat } from '../ui/kit'
 
@@ -40,12 +40,12 @@ export default function Home({ go }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={`HSC 2028 · ${EXAM_TARGET === '' ? '' : 'পরীক্ষা ১৮ জুন ২০২৮'}`}
+        eyebrow="HSC 2028 · বিজ্ঞান বিভাগ"
         title={firstName ? `স্বাগতম, ${firstName}` : 'শুধু শৃঙ্খলা, প্রতিদিন'}
-        sub={`পরীক্ষার আর মাত্র ${metrics.daysLeft} দিন — আজকের কাজটাই সব।`}
+        sub={`পরীক্ষার আর মাত্র ${bn(metrics.daysLeft)} দিন — আজকের কাজটাই সব।`}
         right={
           <div className="flex gap-2">
-            <Pill tone="amber"><Flame className="h-3 w-3" /> {state.fire.count} দিনের স্ট্রিক</Pill>
+            <Pill tone="amber"><Flame className="h-3 w-3" /> {bn(state.fire.count)} দিনের স্ট্রিক</Pill>
           </div>
         }
       />
@@ -55,17 +55,17 @@ export default function Home({ go }) {
         <div className="card card-hover p-4 md:row-span-1">
           <p className="eyebrow">ডিসিপ্লিন স্কোর</p>
           <div className="mt-1 flex items-end gap-2">
-            <p className="num text-[40px] font-extrabold leading-none tracking-tight text-[color:var(--accent-strong)]">{metrics.score}</p>
-            <span className="num pb-1 text-xs font-bold text-[color:var(--muted)]">/ 100</span>
+            <p className="num grad-num text-[40px] font-extrabold leading-none tracking-tight">{bn(metrics.score)}</p>
+            <span className="num pb-1 text-xs font-bold text-[color:var(--muted)]">/ ১০০</span>
           </div>
           <div className="mt-3"><Bar pct={metrics.score} /></div>
           <p className="mt-2 text-[11px] text-[color:var(--muted)]">
             {metrics.score >= 80 ? 'চমৎকার — ধরে রাখো' : metrics.score >= 50 ? 'ভালো যাচ্ছে, আর একটু' : 'আজ আরও চেষ্টা করো'}
           </p>
         </div>
-        <Stat label="আজকের কাজ" value={`${metrics.done}/${metrics.todays.length}`} note={metrics.todays.length ? `${metrics.taskPct}% সম্পন্ন` : 'কাজ যোগ করো'} />
-        <Stat label="ফোকাস সময়" value={`${metrics.focusMin}`} note="মিনিট (সব সেশন)" />
-        <Stat label="অধ্যায় শেষ" value={`${metrics.chapters}/${TOTAL_CHAPTERS}`} note={`${SUBJECTS.length} বিষয় · ${ROUTINE_TITLES.size} রুটিন ব্লক`} />
+        <Stat label="আজকের কাজ" value={`${bn(metrics.done)}/${bn(metrics.todays.length)}`} note={metrics.todays.length ? `${bn(metrics.taskPct)}% সম্পন্ন` : 'কাজ যোগ করো'} />
+        <Stat label="ফোকাস সময়" value={`${bn(metrics.focusMin)}`} note="মিনিট (সব সেশন)" />
+        <Stat label="অধ্যায় শেষ" value={`${bn(metrics.chapters)}/${bn(TOTAL_CHAPTERS)}`} note={`${bn(SUBJECTS.length)} বিষয় · ${bn(ROUTINE_TITLES.size)} রুটিন ব্লক`} />
       </div>
 
       {/* today — the doing panel */}
@@ -75,7 +75,7 @@ export default function Home({ go }) {
             <div className="relative grid place-items-center">
               <Ring pct={metrics.taskPct} size={76} />
               <div className="absolute text-center">
-                <p className="num text-lg font-extrabold leading-none">{metrics.taskPct}%</p>
+                <p className="num text-lg font-extrabold leading-none">{bn(metrics.taskPct)}%</p>
                 <p className="text-[9px] font-bold text-[color:var(--muted)]">সম্পন্ন</p>
               </div>
             </div>
@@ -83,7 +83,7 @@ export default function Home({ go }) {
               <p className="eyebrow">আজকের ড্রিল</p>
               <p className="mt-0.5 text-[15px] font-extrabold">
                 {metrics.todays.length
-                  ? `${metrics.done} / ${metrics.todays.length}টা কাজ শেষ · ${routineDone}/${routineTotal} রুটিন`
+                  ? `${bn(metrics.done)} / ${bn(metrics.todays.length)}টা কাজ শেষ · ${bn(routineDone)}/${bn(routineTotal)} রুটিন`
                   : 'আজকের তালিকা খালি'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">

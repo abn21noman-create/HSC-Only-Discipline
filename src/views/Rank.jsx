@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Crown, RefreshCcw, Trophy } from 'lucide-react'
 import { RULES, TOTAL_CHAPTERS } from '../data/curriculum'
-import { disciplineScore, todayKey } from '../core/util'
+import { bn, disciplineScore, todayKey } from '../core/util'
 import * as cloud from '../core/cloud'
 import { useApp } from '../core/store'
 import { Btn, Empty, PageHeader, Pill, Stat } from '../ui/kit'
@@ -64,15 +64,15 @@ export default function Rank() {
           <div>
             <p className="eyebrow">তোমার স্কোর</p>
             <div className="mt-1 flex items-end gap-2">
-              <p className="num text-[40px] font-extrabold leading-none tracking-tight text-[color:var(--accent-strong)]">{self.score}</p>
-              <span className="num pb-1 text-xs font-bold text-[color:var(--muted)]">/ 100</span>
+              <p className="num grad-num text-[40px] font-extrabold leading-none tracking-tight">{bn(self.score)}</p>
+              <span className="num pb-1 text-xs font-bold text-[color:var(--muted)]">/ ১০০</span>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Pill tone="amber">🔥 {self.streak} দিন</Pill>
-            <Pill tone="accent">📚 {self.chapters}/{TOTAL_CHAPTERS} অধ্যায়</Pill>
-            <Pill tone="green">⏱ {self.focusMin} মি ফোকাস</Pill>
-            <Pill tone="slate">📋 {state.pledge.rules.length}/{RULES.length} নিয়ম</Pill>
+            <Pill tone="amber">🔥 {bn(self.streak)} দিন</Pill>
+            <Pill tone="accent">📚 {bn(self.chapters)}/{bn(TOTAL_CHAPTERS)} অধ্যায়</Pill>
+            <Pill tone="green">⏱ {bn(self.focusMin)} মি ফোকাস</Pill>
+            <Pill tone="slate">📋 {bn(state.pledge.rules.length)}/{bn(RULES.length)} নিয়ম</Pill>
           </div>
         </div>
         {!state.me && (
@@ -107,22 +107,22 @@ export default function Rank() {
                     {r.self && <Pill tone="accent" className="ml-2">তুমি</Pill>}
                   </p>
                   <p className="num text-[11px] text-[color:var(--muted)]">
-                    🔥 {Number(r.streak) || 0} দিন · ⏱ {Number(r.focus_min) || 0} মি · 📚 {Number(r.chapters) || 0} অধ্যায়
+                    🔥 {bn(Number(r.streak) || 0)} দিন · ⏱ {bn(Number(r.focus_min) || 0)} মি · 📚 {bn(Number(r.chapters) || 0)} অধ্যায়
                   </p>
                 </div>
-                <span className="num text-lg font-extrabold text-[color:var(--accent-strong)]">{Math.round(Number(r.score) || 0)}</span>
+                <span className="num text-lg font-extrabold text-[color:var(--accent-strong)]">{bn(Math.round(Number(r.score) || 0))}</span>
               </div>
             ))}
             {rows.slice(3).map((r, i) => (
               <div key={`${r.name}-${i + 3}`} className="row-item flex items-center gap-3 px-4 py-2.5">
-                <span className="num w-6 text-center text-sm font-extrabold text-[color:var(--muted)]">{i + 4}</span>
+                <span className="num w-6 text-center text-sm font-extrabold text-[color:var(--muted)]">{bn(i + 4)}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-[color:var(--text-2)]">
                     {r.name}
                     {r.self && <Pill tone="accent" className="ml-2">তুমি</Pill>}
                   </p>
                 </div>
-                <span className="num text-sm font-extrabold text-[color:var(--text-2)]">{Math.round(Number(r.score) || 0)}</span>
+                <span className="num text-sm font-extrabold text-[color:var(--text-2)]">{bn(Math.round(Number(r.score) || 0))}</span>
               </div>
             ))}
           </div>

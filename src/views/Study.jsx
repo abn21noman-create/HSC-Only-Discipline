@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CalendarClock, Check, Plus, Trash2 } from 'lucide-react'
 import { ROUTINE_TITLES, SUBJECT_NAMES } from '../data/curriculum'
-import { todayKey } from '../core/util'
+import { bn, todayKey } from '../core/util'
 import { useApp } from '../core/store'
 import { Btn, Empty, PageHeader, Pill, Seg } from '../ui/kit'
 
@@ -29,7 +29,7 @@ function TaskRow({ t, commands }) {
         </p>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {t.subject && <Pill tone="accent">{t.subject}</Pill>}
-          <Pill tone="slate"><span className="num">{t.minutes}</span> মিনিট</Pill>
+          <Pill tone="slate"><span className="num">{bn(t.minutes)}</span> মিনিট</Pill>
           {t.late && <Pill tone="rose">দেরি</Pill>}
           {ROUTINE_TITLES.has(t.title) && <Pill tone="amber">রুটিন</Pill>}
         </div>
@@ -71,7 +71,7 @@ export default function Study() {
       <PageHeader
         eyebrow="আজকের প্ল্যান"
         title="আজকের পড়া"
-        sub={`${pending.length} কাজ বাকি · ${done.length} শেষ`}
+        sub={`${bn(pending.length)} কাজ বাকি · ${bn(done.length)} শেষ`}
         right={
           <Btn tone={routineLoaded ? 'ghost' : 'primary'} size="sm" onClick={() => commands.loadRoutine()} disabled={routineLoaded}>
             <CalendarClock className="h-3.5 w-3.5" /> {routineLoaded ? 'রুটিন লোড হয়েছে' : 'রুটিন লোড'}
@@ -95,7 +95,7 @@ export default function Study() {
           </select>
           <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="input sm:w-32">
             {MIN_OPTIONS.map((m) => (
-              <option key={m} value={m}>{m} মিনিট</option>
+              <option key={m} value={m}>{bn(m)} মিনিট</option>
             ))}
           </select>
           <Btn type="submit"><Plus className="h-4 w-4" /> যোগ</Btn>
@@ -104,13 +104,13 @@ export default function Study() {
 
       {oldPending.length > 0 && (
         <div className="card p-4" style={{ borderColor: 'color-mix(in srgb, var(--bad) 35%, var(--border))' }}>
-          <p className="text-sm font-extrabold text-[color:var(--bad)]">⚠️ আগের দিনের {oldPending.length}টা কাজ পড়ে আছে</p>
+          <p className="text-sm font-extrabold text-[color:var(--bad)]">⚠️ আগের দিনের {bn(oldPending.length)}টা কাজ পড়ে আছে</p>
           <div className="mt-3 space-y-2">
             {oldPending.slice(0, 3).map((t) => (
               <TaskRow key={t.id} t={t} commands={commands} />
             ))}
           </div>
-          {oldPending.length > 3 && <p className="mt-2 text-xs text-[color:var(--muted)]">…আরও {oldPending.length - 3}টা</p>}
+          {oldPending.length > 3 && <p className="mt-2 text-xs text-[color:var(--muted)]">…আরও {bn(oldPending.length - 3)}টা</p>}
         </div>
       )}
 
@@ -128,8 +128,8 @@ export default function Study() {
                 value={tab}
                 onChange={setTab}
                 options={[
-                  { value: 'pending', label: `বাকি ${pending.length}` },
-                  { value: 'done', label: `শেষ ${done.length}` },
+                  { value: 'pending', label: `বাকি ${bn(pending.length)}` },
+                  { value: 'done', label: `শেষ ${bn(done.length)}` },
                 ]}
               />
             </div>

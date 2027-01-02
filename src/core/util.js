@@ -47,6 +47,9 @@ export function saveJSON(key, value) {
 
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 
+/** Latin digits → Bengali digits (০১২৩৪৫৬৭৮৯) for all visible numbers. */
+export const bn = (v) => String(v).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)])
+
 /** Deterministic-friendly Fisher-Yates; returns a NEW array. */
 export function shuffle(list) {
   const out = [...list]
