@@ -11,13 +11,13 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'og.png'],
       manifest: {
-        name: 'HSC 2028 Only Discipline',
-        short_name: 'HSC ডিসিপ্লিন',
+        name: 'HSC 2028 · Discipline OS',
+        short_name: 'Discipline OS',
         description:
-          'HSC 2028 বিজ্ঞান বিভাগের শিক্ষার্থীদের জন্য ডিসিপ্লিন ও স্টাডি ট্র্যাকিং — রুটিন, সিলেবাস, ফোকাস টাইমার ও লাইভ এক্সাম রুম।',
+          'HSC 2028 বিজ্ঞান বিভাগের শিক্ষার্থীদের জন্য Discipline OS — রুটিন, সিলেবাস ট্র্যাকার, ফোকাস টাইমার, মক টেস্ট ও লাইভ এক্সাম হল।',
         lang: 'bn',
-        theme_color: '#2563eb',
-        background_color: '#f1f5f9',
+        theme_color: '#7c3aed',
+        background_color: '#0f0a1e',
         display: 'standalone',
         start_url: '/',
         icons: [

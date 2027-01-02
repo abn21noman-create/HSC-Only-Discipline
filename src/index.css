@@ -2,114 +2,85 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-@layer base {
-  body {
-    font-family: 'Hind Siliguri', 'Inter', system-ui, -apple-system, sans-serif;
-    background-color: #e8eef5;
-    color: #1e293b;
-    transition: background-color 0.2s ease, color 0.2s ease;
-  }
-
-  .dark body {
-    background-color: #0b1120;
-    color: #f1f5f9;
-  }
-}
-
-/* Soften harsh pure-white surfaces in Light Mode */
-html:not(.dark) .bg-white {
-  background-color: #f4f7fb;
-}
-html:not(.dark) .bg-white\/95 {
-  background-color: rgba(244, 247, 251, 0.94);
-}
-html:not(.dark) .bg-slate-100 {
-  background-color: #e8eef5;
-}
-html:not(.dark) .bg-slate-50 {
-  background-color: #edf2f7;
-}
-html:not(.dark) .border-slate-200,
-html:not(.dark) .border-slate-200\/80 {
-  border-color: #d5dde8;
-}
-
-.font-bn {
-  font-family: 'Hind Siliguri', 'Inter', system-ui, sans-serif;
-}
-
-/* ---------- Mobile & polish layer ---------- */
-
 html {
-  scroll-behavior: smooth;
-}
-
-button,
-[role='button'] {
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
 }
 
-:focus-visible {
-  outline: 2px solid #3b82f6;
-  outline-offset: 2px;
-  border-radius: 6px;
+body {
+  font-family: "Hind Siliguri", "Inter", system-ui, -apple-system, sans-serif;
 }
 
-@keyframes pageIn {
+input,
+textarea,
+select {
+  font-size: 16px; /* iOS zoom-off */
+}
+
+/* ---- Discipline OS design tokens (violet/fuchsia brand) ---- */
+
+.mesh {
+  background-image:
+    radial-gradient(58% 90% at 12% 0%, rgba(124, 58, 237, 0.32) 0%, transparent 60%),
+    radial-gradient(50% 80% at 88% 8%, rgba(217, 70, 239, 0.24) 0%, transparent 62%),
+    radial-gradient(60% 90% at 50% 110%, rgba(16, 185, 129, 0.14) 0%, transparent 60%);
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(124, 58, 237, 0.12);
+  box-shadow: 0 10px 34px -18px rgba(76, 29, 149, 0.28);
+  backdrop-filter: blur(14px);
+}
+
+.dark .glass {
+  background: rgba(30, 20, 51, 0.55);
+  border: 1px solid rgba(167, 139, 250, 0.14);
+  box-shadow: 0 12px 40px -18px rgba(0, 0, 0, 0.6);
+}
+
+.grad-brand {
+  background-image: linear-gradient(135deg, #6d28d9 0%, #7c3aed 45%, #d946ef 100%);
+}
+
+.grad-text {
+  background-image: linear-gradient(120deg, #7c3aed, #d946ef);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@keyframes riseIn {
   from {
     opacity: 0;
     transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
-  }
-}
-.page-enter {
-  animation: pageIn 0.28s ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  .page-enter {
-    animation: none;
+    transform: none;
   }
 }
 
-/* iOS Safari auto-zooms into inputs smaller than 16px — never zoom the page */
-@media (max-width: 640px) {
-  input,
-  select,
-  textarea {
-    font-size: 16px !important;
+.rise {
+  animation: riseIn 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes pulseDot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
   }
 }
 
-/* iPhone home indicator clearance */
-@supports (padding: env(safe-area-inset-bottom)) {
-  aside {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-}
-
-/* Custom subtle scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
-}
-.dark ::-webkit-scrollbar-thumb {
-  background: #334155;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #3b82f6;
+.live-dot {
+  animation: pulseDot 1.6s ease-in-out infinite;
 }
