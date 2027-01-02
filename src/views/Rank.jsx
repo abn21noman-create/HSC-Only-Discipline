@@ -43,7 +43,7 @@ export default function Rank() {
   useEffect(() => {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.me, selfRow])
+  }, [state.me])
 
   return (
     <div className="space-y-5">
