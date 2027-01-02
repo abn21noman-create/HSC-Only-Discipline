@@ -5,6 +5,7 @@ import { uid } from '../lib/id'
 import { sanitizeCqList, sanitizeMcqList } from '../lib/mcq'
 import { loadJSON, saveJSON } from '../lib/storage'
 import * as sync from '../lib/sync'
+import { disciplineScore } from '../lib/score'
 import { dedupeRoutineCopies, mergeTaskLists, normalizeTasks, ROUTINE_TITLES } from '../lib/tasks'
 
 const STATE_KEY = 'hsc2028_only_discipline_v1'
@@ -167,6 +168,32 @@ export function StoreProvider({ children }) {
     const u = stateRef.current.user
     if (u) sync.saveKv(u, 'streak', state.streak)
   }, [state.streak])
+
+  // Multi-user leaderboard: push own metrics (debounced) whenever they change
+  useEffect(() => {
+    const u = state.user
+    if (!u) return undefined
+    const timer = setTimeout(() => {
+      const s = stateRef.current
+      const completed = s.tasks.filter((x) => x && x.completed).length
+      const taskPct = s.tasks.length ? Math.round((completed / s.tasks.length) * 100) : 0
+      sync.upsertLeaderboardEntry(u, {
+        displayName:
+          u.user_metadata?.full_name || (u.email ? u.email.split('@')[0] : '') || 'HSC 2028 শিক্ষার্থী',
+        disciplineScore: disciplineScore({
+          taskPct,
+          checkedRulesCount: s.commitment.checkedRules.length,
+          pledgeSigned: s.commitment.pledgeSigned,
+        }),
+        streakDays: s.streak.count,
+        focusMinutes: (s.sessions || []).reduce((acc, x) => acc + (Number(x.minutes) || 0), 0),
+        chaptersCompleted: Object.values(s.syllabusProgress || {}).filter(
+          (st) => st === 'completed' || st === 'revision'
+        ).length,
+      })
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [state.user, state.tasks, state.commitment, state.streak, state.sessions, state.syllabusProgress])
 
   // Streak check on mount (yesterday → +1, older → reset)
   useEffect(() => {

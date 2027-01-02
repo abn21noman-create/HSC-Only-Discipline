@@ -65,12 +65,25 @@ create table if not exists public.user_kv (
   primary key (user_id, key)
 );
 
+-- Multi-user leaderboard — every signed-in student can read all rows; each
+-- student can only write their own row. The client pushes its own metrics.
+create table if not exists public.leaderboard_entries (
+  user_id uuid references auth.users on delete cascade primary key,
+  display_name text not null default 'HSC 2028 শিক্ষার্থী',
+  discipline_score integer default 0,
+  streak_days integer default 0,
+  focus_minutes integer default 0,
+  chapters_completed integer default 0,
+  updated_at timestamp with time zone default timezone('utc'::text, now())
+);
+
 alter table public.profiles enable row level security;
 alter table public.daily_tasks enable row level security;
 alter table public.syllabus_progress enable row level security;
 alter table public.focus_sessions enable row level security;
 alter table public.commitment_logs enable row level security;
 alter table public.user_kv enable row level security;
+alter table public.leaderboard_entries enable row level security;
 
 -- RLS policies are created only when missing, so re-running never errors.
 do $$
@@ -120,6 +133,22 @@ begin
     where schemaname = 'public' and tablename = 'user_kv' and policyname = 'Users manage own kv'
   ) then
     create policy "Users manage own kv" on public.user_kv
+      for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'leaderboard_entries' and policyname = 'Signed-in users read the leaderboard'
+  ) then
+    create policy "Signed-in users read the leaderboard" on public.leaderboard_entries
+      for select using (auth.role() = 'authenticated');
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'leaderboard_entries' and policyname = 'Users manage own leaderboard entry'
+  ) then
+    create policy "Users manage own leaderboard entry" on public.leaderboard_entries
       for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
   end if;
 end $$;
