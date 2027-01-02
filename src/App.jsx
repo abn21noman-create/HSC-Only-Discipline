@@ -6,8 +6,10 @@ import {
   Home as HomeIcon,
   ListChecks,
   Menu,
+  Moon,
   PenLine,
   ShieldCheck,
+  Sun,
   Timer,
   UserRound,
 } from 'lucide-react'
@@ -57,6 +59,22 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
 
+  // theme — deep black is the default; light is one tap away
+  const [dark, setDark] = useState(() => {
+    try {
+      return localStorage.getItem('hsc2028_theme') !== 'light'
+    } catch {
+      return true
+    }
+  })
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    try {
+      localStorage.setItem('hsc2028_theme', dark ? 'dark' : 'light')
+    } catch { /* private mode */ }
+  }, [dark])
+
   // session wiring: existing sessions restore silently; sign-out clears `me`
   useEffect(() => {
     if (!db) return undefined
@@ -105,10 +123,14 @@ export default function App() {
             ))}
           </nav>
 
-          <button
-            onClick={() => setAuthOpen(true)}
-            className={me ? 'btn btn-sm btn-ghost' : 'btn btn-sm btn-primary'}
-          >
+          <div className="flex items-center gap-2">
+            <button onClick={() => setDark(!dark)} className="btn btn-sm btn-ghost !min-h-9 !px-2.5" aria-label="থিম বদলাও" title={dark ? 'লাইট মোড' : 'ডার্ক মোড'}>
+              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <button
+              onClick={() => setAuthOpen(true)}
+              className={me ? 'btn btn-sm btn-ghost' : 'btn btn-sm btn-primary'}
+            >
             {me ? (
               <>
                 <span className="grid h-5 w-5 place-items-center rounded-full bg-[color:var(--accent)] text-[10px] font-extrabold text-white">
@@ -122,6 +144,7 @@ export default function App() {
               </>
             )}
           </button>
+          </div>
         </div>
       </header>
 

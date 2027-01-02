@@ -5,7 +5,7 @@
     <script>
       // Apply the saved theme before first paint to avoid a light-mode flash
       try {
-        if (localStorage.getItem('hsc2028_theme') === 'dark') {
+        if (localStorage.getItem('hsc2028_theme') !== 'light') {
           document.documentElement.classList.add('dark')
         }
       } catch (e) {}
@@ -15,7 +15,7 @@
       name="description"
       content="HSC 2028 বিজ্ঞান বিভাগের শিক্ষার্থীদের জন্য Discipline OS — রুটিন, সিলেবাস ট্র্যাকার, ফোকাস টাইমার, মক টেস্ট ও লাইভ এক্সাম হল।"
     />
-    <meta name="theme-color" content="#7c3aed" />
+    <meta name="theme-color" content="#060608" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <!-- Share previews (Facebook / WhatsApp / Messenger) -->
